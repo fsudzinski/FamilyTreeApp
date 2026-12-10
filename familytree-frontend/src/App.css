@@ -839,6 +839,11 @@
   opacity: 0.5;
 }
 
+.history-buttons {
+  display: flex;
+  gap: 4px;
+}
+
 .connection-delete-button {
   position: absolute;
   top: 0;
@@ -1212,6 +1217,16 @@
 .react-flow__edge-path {
   stroke: #815b43;
   stroke-width: 2;
+}
+
+/* Hovering or selecting a person emphasises their connections. */
+.connection-path {
+  transition: stroke-width 120ms ease;
+}
+
+.connection-path-related {
+  stroke: #5a3a26;
+  stroke-width: 3.5;
 }
 
 .react-flow__controls {

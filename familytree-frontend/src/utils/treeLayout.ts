@@ -171,6 +171,42 @@ export function arrangePeople(
 
   const computed = new Map<string, SavedPosition>();
   const placed = new Set<string>();
+
+  // A partner chain can be drawn in either direction. Pick the one that keeps each partner
+  // on the side of their own parents: already-placed parents pull towards their x, parents
+  // not placed yet will be laid out further right.
+  function orientMembers(unitId: string, unitLeft: number) {
+    const unitMembers = members.get(unitId) ?? [];
+    if (unitMembers.length < 2) return;
+    const unplacedPull = unitLeft + unitWidth(unitId) + PERSON_NODE_WIDTH;
+    const pull = (memberId: string) => {
+      const parents = (parentsOf.get(memberId) ?? []).filter((parentId) => unitOf.get(parentId) !== unitId);
+      if (parents.length === 0) return undefined;
+      const placedParents = parents.map((parentId) => computed.get(parentId)).filter((position) => position !== undefined);
+      if (placedParents.length === 0) return unplacedPull;
+      return placedParents.reduce((total, position) => total + position.x, 0) / placedParents.length;
+    };
+    const cost = (order: string[]) => order.reduce((total, memberId, index) => {
+      const target = pull(memberId);
+      return target === undefined
+        ? total
+        : total + Math.abs(unitLeft + index * (PERSON_NODE_WIDTH + PARTNER_GAP) - target);
+    }, 0);
+    const reversed = [...unitMembers].reverse();
+    if (cost(reversed) < cost(unitMembers)) members.set(unitId, reversed);
+  }
+
+  // Barycenter rule: order children by the average slot of their parents inside this unit,
+  // so each child sits under the couple it belongs to and lines don't cross.
+  function parentSlot(unitId: string, childUnitId: string) {
+    const unitMembers = members.get(unitId) ?? [];
+    const slots = (members.get(childUnitId) ?? [])
+      .flatMap((memberId) => parentsOf.get(memberId) ?? [])
+      .map((parentId) => unitMembers.indexOf(parentId))
+      .filter((slot) => slot >= 0);
+    return slots.length === 0 ? unitMembers.length / 2 : slots.reduce((total, slot) => total + slot, 0) / slots.length;
+  }
+
   function place(unitId: string, left: number) {
     if (placed.has(unitId)) return;
     placed.add(unitId);
@@ -178,13 +214,19 @@ export function arrangePeople(
     const width = measure(unitId);
     const generation = compactedGenerations.get(unitId) ?? 0;
     const y = generation * (PERSON_NODE_HEIGHT + ROW_GAP);
-    let x = left + (width - unitWidth(unitId)) / 2;
+    const unitLeft = left + (width - unitWidth(unitId)) / 2;
+    orientMembers(unitId, unitLeft);
+    let x = unitLeft;
     for (const member of members.get(unitId) ?? []) {
       computed.set(member, { x, y });
       x += PERSON_NODE_WIDTH + PARTNER_GAP;
     }
 
-    const children = (layoutChildren.get(unitId) ?? []).filter((child) => !placed.has(child));
+    const children = (layoutChildren.get(unitId) ?? [])
+      .filter((child) => !placed.has(child))
+      .map((child) => ({ child, slot: parentSlot(unitId, child) }))
+      .sort((a, b) => a.slot - b.slot)
+      .map(({ child }) => child);
     const childrenWidth = children.reduce((total, child) => total + measure(child), 0) +
       Math.max(0, children.length - 1) * SIBLING_GAP;
     let childX = left + (width - childrenWidth) / 2;
@@ -334,9 +376,11 @@ export function routeSiblingConnections(
     relationships: RelationshipPair[];
   }>();
   for (const [groupKey, children] of childrenByParents) {
-    if (children.length < 2) continue;
-
     const parentIds = groupKey.split(":");
+    // A couple always gets its own junction (even for one child) so that each couple's
+    // children hang from that couple, not from a bar shared with other couples.
+    if (children.length < 2 && parentIds.length < 2) continue;
+
     const childIds = [...children].sort((left, right) =>
       (peopleOrder.get(left) ?? 0) - (peopleOrder.get(right) ?? 0),
     );

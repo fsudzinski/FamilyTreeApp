@@ -18,7 +18,7 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
 import {
   createFamilyTree,
@@ -81,11 +81,24 @@ import {
   applyConnectionStyle,
   arrangePeople,
   CONNECTION_STYLE_STORAGE_KEY,
-  PERSON_NODE_HEIGHT,
-  PERSON_NODE_WIDTH,
   type ConnectionStyle,
   type SavedPosition,
 } from "../utils/treeLayout";
+import { barKey, barLanes, coupleLine, nodeBox } from "../utils/connectionRouting";
+import { useUndoHistory } from "../utils/useUndoHistory";
+
+/** Person whose connections are emphasised: the hovered one, else the single selected one. */
+const HoveredPersonContext = createContext<string | null>(null);
+
+function useFocusedPersonId() {
+  const hoveredPersonId = useContext(HoveredPersonContext);
+  const selectedPersonId = useStore((state) => {
+    if (state.edges.some((edge) => edge.selected)) return null;
+    const selectedNodes = state.nodes.filter((node) => node.selected);
+    return selectedNodes.length === 1 ? selectedNodes[0].id : null;
+  });
+  return hoveredPersonId ?? selectedPersonId;
+}
 
 export function ConnectionEdgeView({
   id,
@@ -110,56 +123,81 @@ export function ConnectionEdgeView({
     targetY,
     targetPosition: Position.Top,
   });
-  const directMidY = (sourceY + targetY) / 2;
-  let labelX = data?.connectionStyle === "curved" ? curvedLabelX : (sourceX + targetX) / 2;
-  let labelY = data?.connectionStyle === "curved" ? curvedLabelY : directMidY;
-  let renderedPath = data?.connectionStyle === "curved"
-    ? curvedPath
-    : `M ${sourceX},${sourceY} V ${directMidY} H ${targetX} V ${targetY}`;
   const flowNodes = useStore((state) => state.nodes);
+  const flowEdges = useStore((state) => state.edges) as FamilyTreeEdge[];
+  const focusedPersonId = useFocusedPersonId();
   const siblingRoute = data?.junctionRoute;
-  let junction: { x: number; y: number } | null = null;
-  if (siblingRoute) {
-    const positions = new Map(flowNodes.map((node) => [node.id, node.position]));
+  const isStraight = data?.connectionStyle !== "curved";
+  const laneY = isStraight ? barLanes(flowNodes, flowEdges).get(barKey(id, siblingRoute)) : undefined;
+
+  const directMidY = laneY ?? (sourceY + targetY) / 2;
+  let labelX = isStraight ? (sourceX + targetX) / 2 : curvedLabelX;
+  let labelY = isStraight ? directMidY : curvedLabelY;
+  let renderedPath = isStraight
+    ? `M ${sourceX},${sourceY} V ${directMidY} H ${targetX} V ${targetY}`
+    : curvedPath;
+  if (isStraight && siblingRoute) {
+    const boxes = new Map(flowNodes.map((node) => [node.id, nodeBox(node)]));
     const parents = siblingRoute.parentIds
-      .map((personId) => positions.get(personId))
-      .filter((position): position is { x: number; y: number } => position !== undefined);
+      .map((personId) => boxes.get(personId))
+      .filter((box) => box !== undefined);
     const children = siblingRoute.childIds
-      .map((personId) => positions.get(personId))
-      .filter((position): position is { x: number; y: number } => position !== undefined);
+      .map((personId) => boxes.get(personId))
+      .filter((box) => box !== undefined);
 
     if (parents.length > 0 && children.length > 0) {
-      const parentCenterX = parents.reduce((total, position) => total + position.x + PERSON_NODE_WIDTH / 2, 0) / parents.length;
-      const childCenterX = children.reduce((total, position) => total + position.x + PERSON_NODE_WIDTH / 2, 0) / children.length;
-      const lowestParentBottom = Math.max(...parents.map((position) => position.y + PERSON_NODE_HEIGHT));
-      const highestChildTop = Math.min(...children.map((position) => position.y));
-      junction = {
-        x: (parentCenterX + childCenterX) / 2,
-        y: (lowestParentBottom + highestChildTop) / 2,
-      };
+      const lowestParentBottom = Math.max(...parents.map((box) => box.y + box.height));
+      const highestChildTop = Math.min(...children.map((box) => box.y));
+      const barY = laneY ?? (lowestParentBottom + highestChildTop) / 2;
+      const couple = coupleLine(siblingRoute.parentIds, boxes);
+      const routedPaths: string[] = [];
+
+      if (couple) {
+        // Partners side by side: a line between their sides, with this couple's children
+        // hanging from its midpoint.
+        if (siblingRoute.showParentSegment) {
+          const startX = source === couple.leftId ? couple.leftX : couple.rightX;
+          routedPaths.push(`M ${startX},${couple.y} H ${couple.midX}`);
+        }
+        if (siblingRoute.showChildSegment) {
+          routedPaths.push(`M ${couple.midX},${couple.y} V ${barY} H ${targetX} V ${targetY}`);
+        }
+        if (siblingRoute.showChildSegment) {
+          labelX = targetX;
+          labelY = (barY + targetY) / 2;
+        } else {
+          labelX = ((source === couple.leftId ? couple.leftX : couple.rightX) + couple.midX) / 2;
+          labelY = couple.y;
+        }
+      } else {
+        const center = (box: { x: number; width: number }) => box.x + box.width / 2;
+        const parentCenterX = parents.reduce((total, box) => total + center(box), 0) / parents.length;
+        const childCenterX = children.reduce((total, box) => total + center(box), 0) / children.length;
+        const junction = { x: (parentCenterX + childCenterX) / 2, y: barY };
+        if (siblingRoute.showParentSegment) {
+          routedPaths.push(`M ${sourceX},${sourceY} V ${junction.y} H ${junction.x}`);
+        }
+        if (siblingRoute.showChildSegment) {
+          routedPaths.push(`M ${junction.x},${junction.y} H ${targetX} V ${targetY}`);
+        }
+        if (siblingRoute.showParentSegment && siblingRoute.showChildSegment) {
+          labelX = junction.x;
+          labelY = junction.y;
+        } else if (siblingRoute.showParentSegment) {
+          labelX = (sourceX + junction.x) / 2;
+          labelY = (sourceY + junction.y) / 2;
+        } else {
+          labelX = (junction.x + targetX) / 2;
+          labelY = (junction.y + targetY) / 2;
+        }
+      }
+      renderedPath = routedPaths.join(" ");
     }
   }
 
-  if (data?.connectionStyle !== "curved" && siblingRoute && junction) {
-    const routedPaths: string[] = [];
-    if (siblingRoute.showParentSegment) {
-      routedPaths.push(`M ${sourceX},${sourceY} V ${junction.y} H ${junction.x}`);
-    }
-    if (siblingRoute.showChildSegment) {
-      routedPaths.push(`M ${junction.x},${junction.y} H ${targetX} V ${targetY}`);
-    }
-    renderedPath = routedPaths.join(" ");
-    if (siblingRoute.showParentSegment && siblingRoute.showChildSegment) {
-      labelX = junction.x;
-      labelY = junction.y;
-    } else if (siblingRoute.showParentSegment) {
-      labelX = (sourceX + junction.x) / 2;
-      labelY = (sourceY + junction.y) / 2;
-    } else if (siblingRoute.showChildSegment) {
-      labelX = (junction.x + targetX) / 2;
-      labelY = (junction.y + targetY) / 2;
-    }
-  }
+  const relationships = data?.relationships ?? [{ parentId: source, childId: target }];
+  const isRelatedToFocus = focusedPersonId !== null &&
+    relationships.some((pair) => pair.parentId === focusedPersonId || pair.childId === focusedPersonId);
 
   return (
     <>
@@ -168,6 +206,7 @@ export function ConnectionEdgeView({
         path={renderedPath}
         markerEnd={markerEnd}
         markerStart={markerStart}
+        className={`connection-path${isRelatedToFocus ? " connection-path-related" : ""}`}
         style={{
           ...style,
           ...(selected ? {
@@ -451,6 +490,13 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
 
 const nodeTypes = { person: PersonNodeView };
 
+/** Everything needed to bring a deleted person back: their details, spot on the canvas and links. */
+type PersonSnapshot = { person: Person; position: SavedPosition; relationships: RelationshipPair[] };
+
+function fullName(person: Person) {
+  return `${person.firstName} ${person.lastName}`.trim();
+}
+
 function savedPositions(treeId: string): Record<string, SavedPosition> {
   try {
     const stored = localStorage.getItem(`family-tree-layout:${treeId}`);
@@ -483,6 +529,7 @@ export default function TreeView() {
     localStorage.getItem(CONNECTION_STYLE_STORAGE_KEY) === "curved" ? "curved" : "straight",
   );
   const [nodes, setNodes, onNodesChange] = useNodesState<PersonTreeNode>([]);
+  const [hoveredPersonId, setHoveredPersonId] = useState<string | null>(null);
   const [edges, setEdges, onEdgesChange] = useEdgesState<FamilyTreeEdge>([]);
 
   const reloadSelectedTree = useCallback(() => {
@@ -491,40 +538,229 @@ export default function TreeView() {
     setReloadCount((count) => count + 1);
   }, []);
 
+  // ---- Undo / redo -------------------------------------------------------------------
+  const history = useUndoHistory(selectedTreeId);
+  const { record: recordHistory, undo: undoHistory, redo: redoHistory } = history;
+  const treeLoading = Boolean(selectedTreeId && loadedTreeId !== selectedTreeId);
+  const nodesRef = useRef(nodes);
+  const edgesRef = useRef(edges);
+  useEffect(() => {
+    nodesRef.current = nodes;
+    edgesRef.current = edges;
+  }, [nodes, edges]);
+
+  // A person brought back by undo gets a new id from the API. History entries keep the id
+  // they were recorded with, and look up the person's current id through these aliases.
+  const idAliasesRef = useRef(new Map<string, string>());
+  const resolveId = useCallback((personId: string) => {
+    let current = personId;
+    const seen = new Set<string>();
+    while (idAliasesRef.current.has(current) && !seen.has(current)) {
+      seen.add(current);
+      current = idAliasesRef.current.get(current)!;
+    }
+    return current;
+  }, []);
+  const resolvePairs = useCallback((pairs: RelationshipPair[]) => [...new Map(pairs.map((pair) => {
+    const resolved = { parentId: resolveId(pair.parentId), childId: resolveId(pair.childId) };
+    return [`${resolved.parentId}:${resolved.childId}`, resolved] as const;
+  })).values()], [resolveId]);
+
+  /** Deletes the connections, then the people, returning what is needed to bring them back. */
+  const removePeople = useCallback(async (
+    personIds: string[],
+    connections: RelationshipPair[] = [],
+  ): Promise<PersonSnapshot[]> => {
+    const snapshots = personIds.map(resolveId).map((personId) => {
+      const node = nodesRef.current.find((candidate) => candidate.id === personId);
+      if (!node) throw new Error("That person is no longer in this tree.");
+      return {
+        person: node.data.person,
+        position: node.position,
+        relationships: edgesRef.current
+          .filter((edge) => edge.source === personId || edge.target === personId)
+          .map((edge) => ({ parentId: edge.source, childId: edge.target })),
+      };
+    });
+    try {
+      for (const pair of resolvePairs(connections)) {
+        await deleteRelationship(pair.parentId, pair.childId);
+      }
+      for (const snapshot of snapshots) {
+        await deletePerson(snapshot.person.id);
+      }
+    } finally {
+      reloadSelectedTree();
+    }
+    return snapshots;
+  }, [resolveId, resolvePairs, reloadSelectedTree]);
+
+  /** Re-creates people (at their old spot on the canvas) and their connections, plus extra connections. */
+  const restorePeople = useCallback(async (
+    treeId: string,
+    snapshots: PersonSnapshot[],
+    connections: RelationshipPair[] = [],
+  ) => {
+    try {
+      const layout = savedPositions(treeId);
+      for (const { person, position } of snapshots) {
+        const restored = await createPerson({
+          firstName: person.firstName,
+          lastName: person.lastName,
+          birthYear: person.birthYear,
+          deathYear: person.deathYear,
+          familyTreeId: treeId,
+        });
+        idAliasesRef.current.set(person.id, restored.id);
+        layout[restored.id] = position;
+      }
+      try {
+        localStorage.setItem(`family-tree-layout:${treeId}`, JSON.stringify(layout));
+      } catch {
+        // Without storage the person is placed by the auto-layout instead.
+      }
+      const pairs = resolvePairs([...snapshots.flatMap((snapshot) => snapshot.relationships), ...connections]);
+      for (const pair of pairs) {
+        await createRelationship(pair);
+      }
+    } finally {
+      reloadSelectedTree();
+    }
+  }, [resolvePairs, reloadSelectedTree]);
+
+  /** History step for people that were just added: undo removes them, redo brings them back. */
+  const recordAddedPeople = useCallback((label: string, treeId: string, personIds: string[]) => {
+    let removed: PersonSnapshot[] = [];
+    recordHistory({
+      label,
+      undo: async () => { removed = await removePeople(personIds); },
+      redo: () => restorePeople(treeId, removed),
+    });
+  }, [recordHistory, removePeople, restorePeople]);
+
+  /** History step for people and/or connections that were just deleted. */
+  const recordRemoved = useCallback((
+    label: string,
+    treeId: string,
+    snapshots: PersonSnapshot[],
+    connections: RelationshipPair[] = [],
+  ) => {
+    let removed = snapshots;
+    recordHistory({
+      label,
+      undo: () => restorePeople(treeId, removed, connections),
+      redo: async () => {
+        removed = await removePeople(removed.map((snapshot) => snapshot.person.id), connections);
+      },
+    });
+  }, [recordHistory, removePeople, restorePeople]);
+
+  const writePerson = useCallback(async (person: Person) => {
+    const personId = resolveId(person.id);
+    await updatePerson(personId, {
+      firstName: person.firstName,
+      lastName: person.lastName,
+      birthYear: person.birthYear,
+      deathYear: person.deathYear,
+    });
+    setNodes((currentNodes) => currentNodes.map((node) =>
+      node.id === personId
+        ? { ...node, data: { ...node.data, person: { ...person, id: personId } } }
+        : node,
+    ));
+  }, [resolveId, setNodes]);
+
+  const applyPositions = useCallback((positions: Map<string, SavedPosition>) => {
+    const byCurrentId = new Map([...positions].map(([personId, position]) => [resolveId(personId), position]));
+    setNodes((currentNodes) => currentNodes.map((node) => {
+      const position = byCurrentId.get(node.id);
+      return position ? { ...node, position } : node;
+    }));
+  }, [resolveId, setNodes]);
+
+  const dragStartRef = useRef(new Map<string, SavedPosition>());
+  function handleNodeDragStart(draggedNodes: PersonTreeNode[]) {
+    setHoveredPersonId(null);
+    dragStartRef.current = new Map(draggedNodes.map((node) => [node.id, node.position]));
+  }
+  function handleNodeDragStop(draggedNodes: PersonTreeNode[]) {
+    const before = dragStartRef.current;
+    const after = new Map(draggedNodes.map((node) => [node.id, node.position]));
+    const moved = [...after].some(([personId, position]) => {
+      const start = before.get(personId);
+      return start && (Math.abs(start.x - position.x) > 0.5 || Math.abs(start.y - position.y) > 0.5);
+    });
+    if (!moved) return;
+    const label = draggedNodes.length === 1
+      ? `move ${fullName(draggedNodes[0].data.person)}`
+      : `move ${draggedNodes.length} people`;
+    recordHistory({ label, undo: () => applyPositions(before), redo: () => applyPositions(after) });
+  }
+
+  const runHistory = useCallback(async (direction: "undo" | "redo") => {
+    if (treeLoading) return;
+    try {
+      await (direction === "undo" ? undoHistory() : redoHistory());
+      setError(null);
+    } catch (requestError) {
+      setError(`Could not ${direction}: ${errorMessage(requestError)}`);
+    }
+  }, [undoHistory, redoHistory, treeLoading]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) {
+        event.preventDefault();
+        void runHistory("undo");
+      } else if (key === "y" || (key === "z" && event.shiftKey)) {
+        event.preventDefault();
+        void runHistory("redo");
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [runHistory]);
+  // -------------------------------------------------------------------------------------
+
   const handleRename = useCallback(async (person: Person, field: PersonField, value: string) => {
     const updatedPerson: Person = field === "birthYear"
       ? { ...person, birthYear: value ? Number(value) : null }
       : field === "deathYear"
         ? { ...person, deathYear: value ? Number(value) : null }
         : { ...person, [field]: value };
+    const unchanged = updatedPerson.firstName === person.firstName &&
+      updatedPerson.lastName === person.lastName &&
+      updatedPerson.birthYear === person.birthYear &&
+      updatedPerson.deathYear === person.deathYear;
+    if (unchanged) return;
     try {
-      await updatePerson(person.id, {
-        firstName: updatedPerson.firstName,
-        lastName: updatedPerson.lastName,
-        birthYear: updatedPerson.birthYear,
-        deathYear: updatedPerson.deathYear,
+      await writePerson(updatedPerson);
+      recordHistory({
+        label: `edit ${fullName(person)}`,
+        undo: () => writePerson(person),
+        redo: () => writePerson(updatedPerson),
       });
-      setNodes((currentNodes) => currentNodes.map((node) =>
-        node.id === person.id
-          ? { ...node, data: { ...node.data, person: updatedPerson } }
-          : node,
-      ));
       setError(null);
     } catch (requestError) {
       setError(errorMessage(requestError));
       throw requestError;
     }
-  }, [setNodes]);
+  }, [writePerson, recordHistory]);
 
   const handleDelete = useCallback(async (person: Person) => {
+    const treeId = person.familyTreeId ?? selectedTreeId;
     try {
-      await deletePerson(person.id);
-      reloadSelectedTree();
+      const removed = await removePeople([person.id]);
+      if (treeId) recordRemoved(`delete ${fullName(person)}`, treeId, removed);
       setError(null);
     } catch (requestError) {
       setError(errorMessage(requestError));
     }
-  }, [reloadSelectedTree]);
+  }, [removePeople, recordRemoved, selectedTreeId]);
 
   const handleRemoveConnection = useCallback(async (
     _edgeId: string,
@@ -535,18 +771,14 @@ export default function TreeView() {
     setError(null);
     try {
       const pairs = relationships?.length ? relationships : [{ parentId, childId }];
-      const uniquePairs = [...new Map(pairs.map((pair) =>
-        [`${pair.parentId}:${pair.childId}`, pair],
-      )).values()];
-      for (const pair of uniquePairs) {
-        await deleteRelationship(pair.parentId, pair.childId);
+      await removePeople([], pairs);
+      if (selectedTreeId) {
+        recordRemoved(pairs.length === 1 ? "remove connection" : `remove ${pairs.length} connections`, selectedTreeId, [], pairs);
       }
-      reloadSelectedTree();
     } catch (requestError) {
-      reloadSelectedTree();
       setError(errorMessage(requestError));
     }
-  }, [reloadSelectedTree]);
+  }, [removePeople, recordRemoved, selectedTreeId]);
 
   async function handleDeleteSelection() {
     const selectedNodes = nodes.filter((node) => node.selected);
@@ -565,20 +797,20 @@ export default function TreeView() {
       selectedNodes.length > 0 ? `${selectedNodes.length} ${selectedNodes.length === 1 ? "person" : "people"}` : "",
       relationsToDelete.length > 0 ? `${relationsToDelete.length} ${relationsToDelete.length === 1 ? "connection" : "connections"}` : "",
     ].filter(Boolean).join(" and ");
-    if (!window.confirm(`Delete ${confirmation}? This cannot be undone.`)) return;
+    if (!window.confirm(`Delete ${confirmation}?`)) return;
 
+    const treeId = selectedTreeId;
     setDeletingSelection(true);
     setError(null);
     try {
-      for (const relationship of relationsToDelete) {
-        await deleteRelationship(relationship.parentId, relationship.childId);
+      const removed = await removePeople(selectedNodes.map((node) => node.id), relationsToDelete);
+      if (treeId) {
+        const label = selectedNodes.length === 1 && relationsToDelete.length === 0
+          ? `delete ${fullName(selectedNodes[0].data.person)}`
+          : `delete ${confirmation}`;
+        recordRemoved(label, treeId, removed, relationsToDelete);
       }
-      for (const node of selectedNodes) {
-        await deletePerson(node.id);
-      }
-      reloadSelectedTree();
     } catch (requestError) {
-      reloadSelectedTree();
       setError(errorMessage(requestError));
     } finally {
       setDeletingSelection(false);
@@ -610,6 +842,7 @@ export default function TreeView() {
         throw relationshipError;
       }
 
+      recordAddedPeople(`add ${fullName(relatedPerson)}`, treeId, [relatedPerson.id]);
       setReadyTreeId(null);
       setLoadedTreeId(null);
       setError(null);
@@ -618,7 +851,7 @@ export default function TreeView() {
       setError(errorMessage(requestError));
       throw requestError;
     }
-  }, [selectedTreeId]);
+  }, [selectedTreeId, recordAddedPeople]);
 
   useEffect(() => {
     if (status !== "authenticated") return;
@@ -775,13 +1008,14 @@ export default function TreeView() {
     setSaving(true);
     setError(null);
     try {
-      await createPerson({
+      const created = await createPerson({
         firstName: firstName.trim(),
         lastName: lastName.trim(),
         familyTreeId: selectedTreeId,
         birthYear: birthYear ? Number(birthYear) : null,
         deathYear: deathYear ? Number(deathYear) : null,
       });
+      recordAddedPeople(`add ${fullName(created)}`, selectedTreeId, [created.id]);
       setFirstName("");
       setLastName("");
       setBirthYear("");
@@ -799,9 +1033,18 @@ export default function TreeView() {
   async function handleConnect(connection: Connection) {
     if (!connection.source || !connection.target) return;
     setError(null);
+    const pair = { parentId: connection.source, childId: connection.target };
+    const treeId = selectedTreeId;
     try {
-      await createRelationship({ parentId: connection.source, childId: connection.target });
+      await createRelationship(pair);
       reloadSelectedTree();
+      if (treeId) {
+        recordHistory({
+          label: "add connection",
+          undo: async () => { await removePeople([], [pair]); },
+          redo: () => restorePeople(treeId, [], [pair]),
+        });
+      }
     } catch (requestError) {
       setError(errorMessage(requestError));
     }
@@ -809,6 +1052,7 @@ export default function TreeView() {
 
   function handleResetLayout() {
     if (!selectedTreeId || nodes.length === 0) return;
+    const before = new Map(nodes.map((node) => [node.id, node.position]));
     localStorage.removeItem(`family-tree-layout:${selectedTreeId}`);
     const resetNodes = arrangePeople(
       nodes.map((node) => node.data.person),
@@ -824,6 +1068,8 @@ export default function TreeView() {
       edges,
       connectionStyle,
     ));
+    const after = new Map(resetNodes.map((node) => [node.id, node.position]));
+    recordHistory({ label: "reset layout", undo: () => applyPositions(before), redo: () => applyPositions(after) });
   }
 
   function handleToggleConnectionStyle() {
@@ -1001,6 +1247,26 @@ export default function TreeView() {
           {selectedTree && (
             <div className="canvas-header-actions">
               <span className="canvas-person-count">{nodes.length} people</span>
+              <div className="history-buttons" role="group" aria-label="History">
+                <button
+                  className="layout-reset-button"
+                  type="button"
+                  onClick={() => void runHistory("undo")}
+                  disabled={!history.undoLabel || history.busy || treeLoading}
+                  title={history.undoLabel ? `Undo ${history.undoLabel} (Ctrl+Z)` : "Nothing to undo"}
+                >
+                  <span aria-hidden="true">↶</span> Undo
+                </button>
+                <button
+                  className="layout-reset-button"
+                  type="button"
+                  onClick={() => void runHistory("redo")}
+                  disabled={!history.redoLabel || history.busy || treeLoading}
+                  title={history.redoLabel ? `Redo ${history.redoLabel} (Ctrl+Y)` : "Nothing to redo"}
+                >
+                  Redo <span aria-hidden="true">↷</span>
+                </button>
+              </div>
               <button
                 className="layout-reset-button"
                 type="button"
@@ -1036,6 +1302,7 @@ export default function TreeView() {
               <p>Add a person from the sidebar to start this tree.</p>
             </div>
           ) : (
+            <HoveredPersonContext.Provider value={hoveredPersonId}>
             <ReactFlow<PersonTreeNode, FamilyTreeEdge>
               nodes={nodes}
               edges={edges}
@@ -1043,6 +1310,10 @@ export default function TreeView() {
               edgeTypes={edgeTypes}
               onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange}
+              onNodeMouseEnter={(_, node) => setHoveredPersonId(node.id)}
+              onNodeMouseLeave={() => setHoveredPersonId(null)}
+              onNodeDragStart={(_, __, draggedNodes) => handleNodeDragStart(draggedNodes)}
+              onNodeDragStop={(_, __, draggedNodes) => handleNodeDragStop(draggedNodes)}
               onConnect={(connection) => void handleConnect(connection)}
               selectionOnDrag
               selectionMode={SelectionMode.Partial}
@@ -1069,6 +1340,7 @@ export default function TreeView() {
               <Background color="#bdc9b8" gap={28} size={1} />
               <Controls position="bottom-right" />
             </ReactFlow>
+            </HoveredPersonContext.Provider>
           )}
         </div>
       </section>
