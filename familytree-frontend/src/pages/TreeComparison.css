@@ -401,6 +401,15 @@
   gap: 7px;
 }
 
+.comparison-save-section .comparison-muted {
+  flex: 1 1 240px;
+}
+
+.comparison-preview-action .comparison-preview-hint {
+  color: #815b43;
+  font-weight: 700;
+}
+
 .comparison-save-success {
   margin: 0;
   color: #315844;

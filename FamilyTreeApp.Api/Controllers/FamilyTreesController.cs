@@ -6,6 +6,7 @@ using FamilyTreeApp.Api.Dtos.Persons;
 using FamilyTreeApp.Api.Dtos.TreeComparison;
 using FamilyTreeApp.Api.Entities;
 using FamilyTreeApp.Api.Services.CurrentUser;
+using FamilyTreeApp.Api.Services.Relationships;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -52,6 +53,77 @@ public class FamilyTreesController(AppDbContext dbContext, IUserContext userCont
             new { id = familyTree.Id },
             result
         );
+    }
+
+    /// <summary>Creates a tree with all its people and parent-child links in one save.</summary>
+    [HttpPost("merged")]
+    [Authorize]
+    public async Task<IActionResult> CreateMergedFamilyTree(CreateMergedFamilyTreeDto dto)
+    {
+        var userId = _userContext.UserId;
+
+        if (dto.People.Select(p => p.Key).Distinct().Count() != dto.People.Count)
+            return BadRequest(new { Message = "Each person must have a unique key." });
+
+        var personIds = dto.People.ToDictionary(p => p.Key, _ => Guid.NewGuid());
+
+        var pairs = dto.Relationships
+            .Select(r => (r.ParentKey, r.ChildKey))
+            .Distinct()
+            .ToList();
+
+        if (pairs.Any(p => !personIds.ContainsKey(p.ParentKey) || !personIds.ContainsKey(p.ChildKey)))
+            return BadRequest(new { Message = "A connection refers to a person who is not in the tree." });
+
+        if (pairs.Any(p => p.ParentKey == p.ChildKey))
+            return BadRequest(new { Message = "Can't be related to self." });
+
+        if (pairs.GroupBy(p => p.ChildKey).Any(g => g.Count() > 2))
+            return BadRequest(new { Message = "A person can't have more than 2 parents." });
+
+        if (new DFSCycleDetector(pairs).HasCycle())
+            return BadRequest(new { Message = "A person cannot become it's own ancestor" });
+
+        var familyTree = new FamilyTree
+        {
+            Id = Guid.NewGuid(),
+            Name = dto.Name.Trim(),
+            Visibility = dto.Visibility,
+            OwnerId = userId
+        };
+
+        _dbContext.FamilyTrees.Add(familyTree);
+        _dbContext.Persons.AddRange(dto.People.Select(p => new Person
+        {
+            Id = personIds[p.Key],
+            FirstName = p.FirstName.Trim(),
+            LastName = p.LastName.Trim(),
+            BirthYear = p.BirthYear,
+            DeathYear = p.DeathYear,
+            FamilyTreeId = familyTree.Id
+        }));
+        _dbContext.ParentChildRelationships.AddRange(pairs.Select(p => new ParentChild
+        {
+            ParentId = personIds[p.ParentKey],
+            ChildId = personIds[p.ChildKey]
+        }));
+
+        // A single SaveChanges runs in one transaction: either the whole tree is saved or nothing is.
+        await _dbContext.SaveChangesAsync();
+
+        var result = new MergedFamilyTreeDto
+        {
+            Tree = new FamilyTreeDto
+            {
+                Id = familyTree.Id,
+                Name = familyTree.Name,
+                OwnerId = familyTree.OwnerId,
+                Visibility = familyTree.Visibility
+            },
+            PersonIds = personIds
+        };
+
+        return CreatedAtAction(nameof(GetFamilyTreeById), new { id = familyTree.Id }, result);
     }
 
     [HttpGet]

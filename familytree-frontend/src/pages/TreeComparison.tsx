@@ -9,11 +9,11 @@ import {
   useNodesState,
   type Connection,
 } from "@xyflow/react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Navigate } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Navigate, useNavigate } from "react-router-dom";
 import { getFamilyTrees, type FamilyTree } from "../api/familyTrees";
 import { getPeopleInTree, getPersonChildren, type Person } from "../api/persons";
-import { getMatchCandidates, type MatchCandidate } from "../api/treeComparison";
+import { getMatchCandidates, saveMergedTree, type MatchCandidate } from "../api/treeComparison";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/AuthContext";
 import AppTopBar from "../components/AppTopBar";
@@ -169,6 +169,9 @@ export default function TreeComparison() {
   const previewNodesRef = useRef(previewNodes);
   const handlePreviewAddRelatedRef = useRef<PersonNodeData["onAddRelated"]>(async () => {});
   const [error, setError] = useState<string | null>(null);
+  const [saveName, setSaveName] = useState("");
+  const [savingTree, setSavingTree] = useState(false);
+  const navigate = useNavigate();
 
   useEffect(() => {
     previewNodesRef.current = previewNodes;
@@ -510,11 +513,55 @@ export default function TreeComparison() {
       }, connectionStyle);
       setPreviewNodes(previewGraph.nodes);
       setPreviewEdges(previewGraph.edges);
+      setSaveName(`${treeA.name} + ${treeB.name}`.slice(0, 100));
       setPreviewReady(true);
     } catch (requestError) {
       setError(errorMessage(requestError));
     } finally {
       setPreviewing(false);
+    }
+  }
+
+  async function handleSaveMergedTree(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = saveName.trim();
+    if (!name || previewNodes.length === 0) return;
+
+    const keys = new Set(previewNodes.map((node) => node.id));
+    // Hidden edges are still real links: straight lines draw a family through one shared edge.
+    const relationships = [...new Map(previewEdges
+      .filter((edge) => keys.has(edge.source) && keys.has(edge.target))
+      .map((edge) => [`${edge.source}:${edge.target}`, { parentKey: edge.source, childKey: edge.target }]),
+    ).values()];
+
+    setSavingTree(true);
+    setError(null);
+    try {
+      const result = await saveMergedTree({
+        name,
+        people: previewNodes.map(({ id, data: { person } }) => ({
+          key: id,
+          firstName: person.firstName,
+          lastName: person.lastName,
+          birthYear: person.birthYear,
+          deathYear: person.deathYear,
+        })),
+        relationships,
+      });
+      // Keep the arrangement from the preview for the new tree.
+      const layout = Object.fromEntries(previewNodes.flatMap((node) => {
+        const id = result.personIds[node.id];
+        return id ? [[id, node.position]] : [];
+      }));
+      try {
+        localStorage.setItem(`family-tree-layout:${result.tree.id}`, JSON.stringify(layout));
+      } catch {
+        // Without storage the new tree is arranged automatically.
+      }
+      navigate("/trees", { state: { treeId: result.tree.id } });
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+      setSavingTree(false);
     }
   }
 
@@ -532,6 +579,17 @@ export default function TreeComparison() {
   const allDecisionsMade = Boolean(candidates) && candidates!.every((candidate) =>
     decisions[candidateKey(candidate)]?.accepted !== null,
   );
+  const undecidedCount = candidates?.filter((candidate) =>
+    decisions[candidateKey(candidate)]?.accepted === null,
+  ).length ?? 0;
+  // Why "Preview tree" is disabled, shown next to it.
+  const previewHint = !candidates || candidates.length === 0 || previewing
+    ? null
+    : reviewMode === null
+      ? t("compare.chooseReviewMode")
+      : !allDecisionsMade
+        ? t("compare.resolveChoices", { count: undecidedCount })
+        : null;
   const acceptedCount = candidates?.filter((candidate) =>
     decisions[candidateKey(candidate)]?.accepted === true,
   ).length ?? 0;
@@ -706,7 +764,9 @@ export default function TreeComparison() {
               >
                 {previewing ? t("compare.buildingPreview") : t("compare.previewTree")}
               </button>
-              <span>{t("compare.previewOnlyNote")}</span>
+              {previewHint
+                ? <span className="comparison-preview-hint" role="status">{previewHint}</span>
+                : <span>{t("compare.previewOnlyNote")}</span>}
             </div>
           </section>
         )}
@@ -777,6 +837,29 @@ export default function TreeComparison() {
               </div>
             )}
             <p className="comparison-preview-count">{t("compare.statMatched", { count: acceptedCount })} · {t("compare.statPeople", { count: previewNodes.length })} · {t("compare.statConnections", { count: previewEdges.length })}</p>
+          {previewNodes.length > 0 && (
+            <div className="comparison-save-section">
+              <form className="comparison-save-form" onSubmit={(event) => void handleSaveMergedTree(event)}>
+                <label htmlFor="merged-tree-name">{t("compare.saveNameLabel")}</label>
+                <input
+                  id="merged-tree-name"
+                  value={saveName}
+                  onChange={(event) => setSaveName(event.target.value)}
+                  maxLength={100}
+                  required
+                  disabled={savingTree}
+                />
+                <button
+                  className="comparison-primary-button"
+                  type="submit"
+                  disabled={savingTree || !saveName.trim()}
+                >
+                  {savingTree ? t("compare.savingTree") : t("compare.saveTree")}
+                </button>
+              </form>
+              <p className="comparison-muted">{t("compare.saveNote")}</p>
+            </div>
+          )}
           </section>
         )}
       </main>

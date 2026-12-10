@@ -23,6 +23,9 @@ const EXACT_MESSAGES: Record<string, string> = {
   "Relationship not found": "apiErrors.relationshipNotFound",
   "A person cannot become it's own ancestor": "apiErrors.ownAncestor",
   "One or more validation errors occurred.": "apiErrors.validation",
+  "Each person must have a unique key.": "apiErrors.duplicatePeople",
+  "A connection refers to a person who is not in the tree.": "apiErrors.danglingConnection",
+  "A person can't have more than 2 parents.": "apiErrors.tooManyParents",
   // ASP.NET Identity defaults
   "An unknown failure has occurred.": "apiErrors.unknownFailure",
   "Passwords must have at least one non alphanumeric character.": "apiErrors.passwordNonAlphanumeric",

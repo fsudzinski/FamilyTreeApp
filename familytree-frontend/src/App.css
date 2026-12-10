@@ -785,6 +785,21 @@
   padding-bottom: 18px;
 }
 
+/* The title block takes the room the buttons leave, so long names wrap by words instead of letters. */
+.canvas-header {
+  flex-wrap: wrap;
+}
+
+/* The buttons stay beside the title while the whole name fits there; otherwise they move to their own row. */
+.canvas-header > div:first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.canvas-header > .canvas-header-actions {
+  margin-left: auto;
+}
+
 .canvas-header .eyebrow {
   margin-bottom: 3px;
   font-size: 0.64rem;
@@ -794,14 +809,22 @@
   max-width: 60vw;
   margin: 0;
   font-size: 1.65rem;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .canvas-title-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 10px;
+  /* Inline flow: with a long, wrapped name "| N people" follows right after its last word. */
+  display: block;
+}
+
+.canvas-title-row h2 {
+  display: inline;
+}
+
+.canvas-title-row > :not(h2) {
+  display: inline-block;
+  margin-left: 10px;
+  white-space: nowrap;
 }
 
 .canvas-title-separator {

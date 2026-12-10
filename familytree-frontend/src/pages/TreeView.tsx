@@ -19,7 +19,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import {
   createFamilyTree,
   deleteFamilyTree,
@@ -514,7 +514,11 @@ export default function TreeView() {
   const { status, refreshUser } = useAuth();
   const { t } = useTranslation();
   const [trees, setTrees] = useState<FamilyTree[]>([]);
-  const [selectedTreeId, setSelectedTreeId] = useState<string | null>(null);
+  const location = useLocation();
+  // Another page can open a specific tree, e.g. right after saving a merged tree.
+  const [selectedTreeId, setSelectedTreeId] = useState<string | null>(() =>
+    (location.state as { treeId?: string } | null)?.treeId ?? null,
+  );
   const [treeName, setTreeName] = useState("");
   const [editingTreeId, setEditingTreeId] = useState<string | null>(null);
   const [editedTreeName, setEditedTreeName] = useState("");
