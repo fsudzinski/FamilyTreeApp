@@ -1,4 +1,3 @@
-import axios from "axios";
 import {
   addEdge,
   Background,
@@ -16,6 +15,7 @@ import { getFamilyTrees, type FamilyTree } from "../api/familyTrees";
 import { getPeopleInTree, getPersonChildren, type Person } from "../api/persons";
 import { getMatchCandidates, type MatchCandidate } from "../api/treeComparison";
 import { useAuth } from "../auth/AuthContext";
+import { getErrorMessage as errorMessage } from "../utils/apiError";
 import {
   ConnectionEdgeView,
   PersonNodeView,
@@ -48,18 +48,6 @@ type TreeGraph = { persons: Person[]; edges: { source: string; target: string }[
 type PreviewActions = Pick<PersonNodeData, "onRename" | "onDelete" | "onAddRelated"> & {
   onRemove: ConnectionEdgeData["onRemove"];
 };
-
-function errorMessage(error: unknown) {
-  if (axios.isAxiosError(error)) {
-    const body: unknown = error.response?.data;
-    if (typeof body === "string") return body;
-    if (body && typeof body === "object" && "message" in body) {
-      return String(body.message);
-    }
-    return error.message;
-  }
-  return error instanceof Error ? error.message : "Something went wrong.";
-}
 
 function candidateKey(candidate: MatchCandidate) {
   return `${candidate.personA.id}:${candidate.personB.id}`;

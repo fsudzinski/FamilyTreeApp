@@ -1,4 +1,3 @@
-import axios from "axios";
 import {
   BaseEdge,
   Background,
@@ -38,6 +37,7 @@ import {
 } from "../api/persons";
 import { createRelationship, deleteRelationship } from "../api/relationships";
 import { useAuth } from "../auth/AuthContext";
+import { getErrorMessage as errorMessage } from "../utils/apiError";
 
 type NameField = "firstName" | "lastName";
 type YearField = "birthYear" | "deathYear";
@@ -86,19 +86,6 @@ import {
   type ConnectionStyle,
   type SavedPosition,
 } from "../utils/treeLayout";
-
-function errorMessage(error: unknown) {
-  if (axios.isAxiosError(error)) {
-    const body: unknown = error.response?.data;
-    if (typeof body === "string") return body;
-    if (Array.isArray(body)) return body.join(" ");
-    if (body && typeof body === "object" && "message" in body) {
-      return String(body.message);
-    }
-    return error.message;
-  }
-  return error instanceof Error ? error.message : "Something went wrong.";
-}
 
 export function ConnectionEdgeView({
   id,

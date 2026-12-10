@@ -2,7 +2,7 @@ import { useState } from "react";
 import { login } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import axios from "axios";
+import { getErrorMessage } from "../utils/apiError";
 
 type Form = {
   email: string;
@@ -40,16 +40,7 @@ export default function Login() {
       navigate("/trees");
 
     } catch (err) {
-      if (axios.isAxiosError(err)) {
-        const body = err.response?.data;
-        setError(
-          typeof body === "string"
-            ? body
-            : JSON.stringify(body ?? err.message, null, 2),
-        );
-      } else {
-        setError(err instanceof Error ? err.message : "Login failed");
-      }
+      setError(getErrorMessage(err, "Login failed."));
     } finally {
       setLoading(false);
     }
@@ -92,11 +83,13 @@ export default function Login() {
               autoComplete="current-password"
               value={form.password}
               onChange={handleChange}
+              minLength={6}
+              maxLength={100}
               required
             />
           </div>
 
-          {error && <pre className="form-error" role="alert">{error}</pre>}
+          {error && <p className="form-error" role="alert">{error}</p>}
 
           <button className="primary-button" type="submit" disabled={loading}>
             {loading ? "Signing in..." : "Sign in"}
