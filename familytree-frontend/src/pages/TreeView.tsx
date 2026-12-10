@@ -19,7 +19,7 @@ import {
   type NodeProps,
 } from "@xyflow/react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import {
   createFamilyTree,
   deleteFamilyTree,
@@ -38,7 +38,7 @@ import {
 import { createRelationship, deleteRelationship } from "../api/relationships";
 import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/AuthContext";
-import LanguageSwitcher from "../components/LanguageSwitcher";
+import AppTopBar from "../components/AppTopBar";
 import i18n from "../i18n";
 import { getErrorMessage as errorMessage } from "../utils/apiError";
 
@@ -1125,324 +1125,315 @@ export default function TreeView() {
     edges.filter((edge) => edge.selected).length;
 
   return (
-    <main className="tree-workspace">
-      <aside className="tree-sidebar">
-        <header className="sidebar-brand">
-          <span className="brand-mark" aria-hidden="true">F</span>
-          <div>
-            <p className="eyebrow">{t("common.familyArchive")}</p>
-            <h1>{t("common.appName")}</h1>
-          </div>
-        </header>
-        <nav className="tree-sidebar-nav" aria-label={t("common.pagesNav")}>
-          <Link to="/compare">{t("common.compareTrees")}</Link>
-          <LanguageSwitcher />
-        </nav>
-
-        <section className="sidebar-section tree-list-section" aria-labelledby="sidebar-trees-heading">
-          <div className="sidebar-section-heading">
-            <h2 id="sidebar-trees-heading">{t("tree.yourTrees")}</h2>
-            <span className="tree-count">{trees.length}</span>
-          </div>
-          {treesLoading ? <p className="sidebar-hint">{t("tree.loadingTrees")}</p> : trees.length === 0 ? (
-            <p className="sidebar-hint">{t("tree.noTrees")}</p>
-          ) : (
-            <ul
-              className="sidebar-tree-list"
-              style={{ "--tree-list-min-rows": Math.min(trees.length, 3) } as CSSProperties}
-            >
-              {trees.map((tree) => (
-                <li className="sidebar-tree-item" key={tree.id}>
-                  {editingTreeId === tree.id ? (
-                    <form className="sidebar-tree-edit-form" onSubmit={(event) => void handleRenameTree(event, tree)}>
-                      <input
-                        aria-label={t("tree.treeNameLabel")}
-                        value={editedTreeName}
-                        onChange={(event) => setEditedTreeName(event.target.value)}
-                        maxLength={100}
-                        autoFocus
-                        required
-                      />
-                      <div className="sidebar-tree-edit-actions">
-                        <button type="submit" disabled={treeActionId === tree.id || !editedTreeName.trim()}>
-                          {treeActionId === tree.id ? t("common.saving") : t("common.save")}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={treeActionId === tree.id}
-                          onClick={() => {
-                            setEditingTreeId(null);
-                            setEditedTreeName("");
-                          }}
-                        >
-                          {t("common.cancel")}
-                        </button>
-                      </div>
-                    </form>
-                  ) : (
-                    <>
-                      <button
-                        className="sidebar-tree-button"
-                        type="button"
-                        aria-current={selectedTreeId === tree.id ? "true" : undefined}
-                        onClick={() => {
-                          setNodes([]);
-                          setEdges([]);
-                          setReadyTreeId(null);
-                          setLoadedTreeId(null);
-                          setError(null);
-                          setSelectedTreeId(tree.id);
-                        }}
-                      >
-                        <span className="tree-bullet" aria-hidden="true" />
-                        <span>{tree.name}</span>
-                      </button>
-                      <div className="sidebar-tree-actions">
-                        <button
-                          className="sidebar-tree-action"
-                          type="button"
-                          aria-label={t("tree.renameNamed", { name: tree.name })}
-                          title={t("tree.renameTree")}
-                          disabled={treeActionId !== null}
-                          onClick={() => {
-                            setEditingTreeId(tree.id);
-                            setEditedTreeName(tree.name);
-                          }}
-                        >
-                          {t("common.edit")}
-                        </button>
-                        <button
-                          className="sidebar-tree-action sidebar-tree-delete"
-                          type="button"
-                          aria-label={t("tree.deleteNamed", { name: tree.name })}
-                          title={t("tree.deleteTree")}
-                          disabled={treeActionId !== null}
-                          onClick={() => void handleDeleteTree(tree)}
-                        >
-                          {t("common.delete")}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <form className="sidebar-form" onSubmit={handleCreateTree}>
-            <label htmlFor="new-tree-name">{t("tree.createTree")}</label>
-            <input
-              id="new-tree-name"
-              value={treeName}
-              onChange={(event) => setTreeName(event.target.value)}
-              maxLength={100}
-              placeholder={t("tree.createTreePlaceholder")}
-              required
-            />
-            <button className="sidebar-add-button" type="submit" disabled={saving || !treeName.trim()}>
-              {saving ? t("tree.creating") : t("tree.newTree")}
-            </button>
-          </form>
-        </section>
-
-        <p className="sidebar-footnote">{t("tree.footnote")}</p>
-      </aside>
-
-      <section className="tree-canvas-panel" aria-label={t("tree.canvasLabel")}>
-        <header className="canvas-header">
-          <div>
-            <p className="eyebrow">{t("tree.viewEyebrow")}</p>
-            <div className="canvas-title-row">
-              <h2>{selectedTree?.name ?? t("tree.chooseTree")}</h2>
-              {selectedTree && (
-                <>
-                  <span className="canvas-title-separator" aria-hidden="true">|</span>
-                  <span className="canvas-person-count">{t("common.people", { count: nodes.length })}</span>
-                </>
-              )}
+    <div className="app-shell">
+      <AppTopBar />
+      <main className="tree-workspace">
+        <aside className="tree-sidebar">
+          <section className="sidebar-section tree-list-section" aria-labelledby="sidebar-trees-heading">
+            <div className="sidebar-section-heading">
+              <h2 id="sidebar-trees-heading">{t("tree.yourTrees")}</h2>
+              <span className="tree-count">{trees.length}</span>
             </div>
-          </div>
-          {selectedTree && (
-            <div className="canvas-header-actions">
-              <button
-                className={`layout-reset-button visibility-toggle visibility-${selectedTree.visibility === 1 ? "public" : "private"}`}
-                type="button"
-                onClick={() => void handleToggleVisibility(selectedTree)}
-                disabled={treeActionId === selectedTree.id}
-                aria-pressed={selectedTree.visibility === 1}
-                title={t(selectedTree.visibility === 1 ? "tree.publicHint" : "tree.privateHint")}
+            {treesLoading ? <p className="sidebar-hint">{t("tree.loadingTrees")}</p> : trees.length === 0 ? (
+              <p className="sidebar-hint">{t("tree.noTrees")}</p>
+            ) : (
+              <ul
+                className="sidebar-tree-list"
+                style={{ "--tree-list-min-rows": Math.min(trees.length, 3) } as CSSProperties}
               >
-                {t(selectedTree.visibility === 1 ? "tree.public" : "tree.private")}
+                {trees.map((tree) => (
+                  <li className="sidebar-tree-item" key={tree.id}>
+                    {editingTreeId === tree.id ? (
+                      <form className="sidebar-tree-edit-form" onSubmit={(event) => void handleRenameTree(event, tree)}>
+                        <input
+                          aria-label={t("tree.treeNameLabel")}
+                          value={editedTreeName}
+                          onChange={(event) => setEditedTreeName(event.target.value)}
+                          maxLength={100}
+                          autoFocus
+                          required
+                        />
+                        <div className="sidebar-tree-edit-actions">
+                          <button type="submit" disabled={treeActionId === tree.id || !editedTreeName.trim()}>
+                            {treeActionId === tree.id ? t("common.saving") : t("common.save")}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={treeActionId === tree.id}
+                            onClick={() => {
+                              setEditingTreeId(null);
+                              setEditedTreeName("");
+                            }}
+                          >
+                            {t("common.cancel")}
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <button
+                          className="sidebar-tree-button"
+                          type="button"
+                          aria-current={selectedTreeId === tree.id ? "true" : undefined}
+                          onClick={() => {
+                            setNodes([]);
+                            setEdges([]);
+                            setReadyTreeId(null);
+                            setLoadedTreeId(null);
+                            setError(null);
+                            setSelectedTreeId(tree.id);
+                          }}
+                        >
+                          <span className="tree-bullet" aria-hidden="true" />
+                          <span>{tree.name}</span>
+                        </button>
+                        <div className="sidebar-tree-actions">
+                          <button
+                            className="sidebar-tree-action"
+                            type="button"
+                            aria-label={t("tree.renameNamed", { name: tree.name })}
+                            title={t("tree.renameTree")}
+                            disabled={treeActionId !== null}
+                            onClick={() => {
+                              setEditingTreeId(tree.id);
+                              setEditedTreeName(tree.name);
+                            }}
+                          >
+                            {t("common.edit")}
+                          </button>
+                          <button
+                            className="sidebar-tree-action sidebar-tree-delete"
+                            type="button"
+                            aria-label={t("tree.deleteNamed", { name: tree.name })}
+                            title={t("tree.deleteTree")}
+                            disabled={treeActionId !== null}
+                            onClick={() => void handleDeleteTree(tree)}
+                          >
+                            {t("common.delete")}
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <form className="sidebar-form" onSubmit={handleCreateTree}>
+              <label htmlFor="new-tree-name">{t("tree.createTree")}</label>
+              <input
+                id="new-tree-name"
+                value={treeName}
+                onChange={(event) => setTreeName(event.target.value)}
+                maxLength={100}
+                placeholder={t("tree.createTreePlaceholder")}
+                required
+              />
+              <button className="sidebar-add-button" type="submit" disabled={saving || !treeName.trim()}>
+                {saving ? t("tree.creating") : t("tree.newTree")}
               </button>
-              <button
-                className="layout-reset-button"
-                type="button"
-                onClick={handleToggleConnectionStyle}
-              >
-                {t(connectionStyle === "straight" ? "common.curvedLines" : "common.straightLines")}
-              </button>
-              <button
-                className="layout-reset-button"
-                type="button"
-                onClick={handleResetLayout}
-                disabled={canvasLoading || nodes.length === 0}
-              >
-                {t("common.resetLayout")}
-              </button>
-              <span className="canvas-header-divider" role="separator" aria-orientation="vertical" />
-              <div className="history-buttons" role="group" aria-label={t("tree.historyGroup")}>
-                <button
-                  className="layout-reset-button"
-                  type="button"
-                  onClick={() => void runHistory("undo")}
-                  disabled={!history.undoLabel || history.busy || treeLoading}
-                  title={history.undoLabel ? t("tree.undoTitle", { action: history.undoLabel }) : t("tree.nothingToUndo")}
-                >
-                  <span aria-hidden="true">↶</span> {t("tree.undo")}
-                </button>
-                <button
-                  className="layout-reset-button"
-                  type="button"
-                  onClick={() => void runHistory("redo")}
-                  disabled={!history.redoLabel || history.busy || treeLoading}
-                  title={history.redoLabel ? t("tree.redoTitle", { action: history.redoLabel }) : t("tree.nothingToRedo")}
-                >
-                  {t("tree.redo")} <span aria-hidden="true">↷</span>
-                </button>
+            </form>
+          </section>
+
+          <p className="sidebar-footnote">{t("tree.footnote")}</p>
+        </aside>
+
+        <section className="tree-canvas-panel" aria-label={t("tree.canvasLabel")}>
+          <header className="canvas-header">
+            <div>
+              <p className="eyebrow">{t("tree.viewEyebrow")}</p>
+              <div className="canvas-title-row">
+                <h2>{selectedTree?.name ?? t("tree.chooseTree")}</h2>
+                {selectedTree && (
+                  <>
+                    <span className="canvas-title-separator" aria-hidden="true">|</span>
+                    <span className="canvas-person-count">{t("common.people", { count: nodes.length })}</span>
+                  </>
+                )}
               </div>
             </div>
-          )}
-        </header>
-        {error && <p className="form-error canvas-error" role="alert">{error}</p>}
-        <div className="tree-canvas">
-          {selectedTree && (
-            <div className="canvas-add-person">
-              <button
-                className={`canvas-add-person-toggle${addPersonOpen ? " is-open" : ""}`}
-                type="button"
-                aria-expanded={addPersonOpen}
-                aria-controls="canvas-add-person-form"
-                aria-label={t(addPersonOpen ? "tree.hideAddPerson" : "tree.addPerson")}
-                title={t(addPersonOpen ? "tree.hide" : "tree.addPerson")}
-                onClick={() => setAddPersonOpen((open) => !open)}
-              >
-                <span aria-hidden="true">+</span>
-              </button>
-              {addPersonOpen && (
-                <form
-                  id="canvas-add-person-form"
-                  className="related-person-form canvas-add-person-form"
-                  onSubmit={(event) => void handleCreatePerson(event)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Escape") setAddPersonOpen(false);
-                  }}
+            {selectedTree && (
+              <div className="canvas-header-actions">
+                <button
+                  className={`layout-reset-button visibility-toggle visibility-${selectedTree.visibility === 1 ? "public" : "private"}`}
+                  type="button"
+                  onClick={() => void handleToggleVisibility(selectedTree)}
+                  disabled={treeActionId === selectedTree.id}
+                  aria-pressed={selectedTree.visibility === 1}
+                  title={t(selectedTree.visibility === 1 ? "tree.publicHint" : "tree.privateHint")}
                 >
-                  <strong>{t("person.addPerson")}</strong>
-                  <input
-                    ref={addPersonFirstNameRef}
-                    aria-label={t("common.firstName")}
-                    placeholder={t("common.firstName")}
-                    autoFocus
-                    value={firstName}
-                    onChange={(event) => setFirstName(event.target.value)}
-                    maxLength={100}
-                    required
-                  />
-                  <input
-                    aria-label={t("common.lastName")}
-                    placeholder={t("common.lastName")}
-                    value={lastName}
-                    onChange={(event) => setLastName(event.target.value)}
-                    maxLength={100}
-                    required
-                  />
-                  <div className="canvas-add-person-years">
-                    <input
-                      aria-label={t("common.birthYear")}
-                      placeholder={t("common.born")}
-                      type="number"
-                      min={1}
-                      max={9999}
-                      step={1}
-                      value={birthYear}
-                      onChange={(event) => setBirthYear(event.target.value)}
-                    />
-                    <input
-                      aria-label={t("common.deathYear")}
-                      placeholder={t("common.died")}
-                      type="number"
-                      min={1}
-                      max={9999}
-                      step={1}
-                      value={deathYear}
-                      onChange={(event) => setDeathYear(event.target.value)}
-                    />
-                  </div>
-                  <div className="related-person-actions">
-                    <button type="button" onClick={() => setAddPersonOpen(false)}>{t("common.close")}</button>
-                    <button type="submit" disabled={saving}>{saving ? t("person.adding") : t("person.addPerson")}</button>
-                  </div>
-                </form>
-              )}
-            </div>
-          )}
-          {!selectedTree ? (
-            <div className="canvas-empty">
-              <span className="empty-tree-icon" aria-hidden="true">✳</span>
-              <h3>{t("tree.emptyTitle")}</h3>
-              <p>{t("tree.emptyText")}</p>
-            </div>
-          ) : canvasLoading ? (
-            <div className="canvas-empty"><p>{t("tree.loadingTree")}</p></div>
-          ) : nodes.length === 0 ? (
-            <div className="canvas-empty">
-              <span className="empty-tree-icon" aria-hidden="true">✳</span>
-              <h3>{t("tree.newBranchTitle")}</h3>
-              <p>{t("tree.newBranchText")}</p>
-            </div>
-          ) : (
-            <HoveredPersonContext.Provider value={hoveredPersonId}>
-            <ReactFlow<PersonTreeNode, FamilyTreeEdge>
-              nodes={nodes}
-              edges={edges}
-              nodeTypes={nodeTypes}
-              edgeTypes={edgeTypes}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              onNodeMouseEnter={(_, node) => setHoveredPersonId(node.id)}
-              onNodeMouseLeave={() => setHoveredPersonId(null)}
-              onNodeDragStart={(_, __, draggedNodes) => handleNodeDragStart(draggedNodes)}
-              onNodeDragStop={(_, __, draggedNodes) => handleNodeDragStop(draggedNodes)}
-              onConnect={(connection) => void handleConnect(connection)}
-              selectionOnDrag
-              selectionMode={SelectionMode.Partial}
-              panOnDrag={[1, 2]}
-              fitView
-              fitViewOptions={{ padding: 0.2 }}
-              minZoom={0.2}
-              maxZoom={1.5}
-              proOptions={{ hideAttribution: true }}
-            >
-              {selectedElementsCount > 0 && (
-                <Panel position="top-right" className="selection-action-panel">
+                  {t(selectedTree.visibility === 1 ? "tree.public" : "tree.private")}
+                </button>
+                <button
+                  className="layout-reset-button"
+                  type="button"
+                  onClick={handleToggleConnectionStyle}
+                >
+                  {t(connectionStyle === "straight" ? "common.curvedLines" : "common.straightLines")}
+                </button>
+                <button
+                  className="layout-reset-button"
+                  type="button"
+                  onClick={handleResetLayout}
+                  disabled={canvasLoading || nodes.length === 0}
+                >
+                  {t("common.resetLayout")}
+                </button>
+                <span className="canvas-header-divider" role="separator" aria-orientation="vertical" />
+                <div className="history-buttons" role="group" aria-label={t("tree.historyGroup")}>
                   <button
-                    className="selection-delete-button"
+                    className="layout-reset-button"
                     type="button"
-                    disabled={deletingSelection}
-                    onClick={() => void handleDeleteSelection()}
+                    onClick={() => void runHistory("undo")}
+                    disabled={!history.undoLabel || history.busy || treeLoading}
+                    title={history.undoLabel ? t("tree.undoTitle", { action: history.undoLabel }) : t("tree.nothingToUndo")}
                   >
-                    <span className="connection-delete-icon" aria-hidden="true" />
-                    {deletingSelection ? t("common.deleting") : t("common.deleteSelected", { count: selectedElementsCount })}
+                    <span aria-hidden="true">↶</span> {t("tree.undo")}
                   </button>
-                </Panel>
-              )}
-              <Background color="#bdc9b8" gap={28} size={1} />
-              <Controls position="bottom-right" />
-            </ReactFlow>
-            </HoveredPersonContext.Provider>
-          )}
-        </div>
-      </section>
-    </main>
+                  <button
+                    className="layout-reset-button"
+                    type="button"
+                    onClick={() => void runHistory("redo")}
+                    disabled={!history.redoLabel || history.busy || treeLoading}
+                    title={history.redoLabel ? t("tree.redoTitle", { action: history.redoLabel }) : t("tree.nothingToRedo")}
+                  >
+                    {t("tree.redo")} <span aria-hidden="true">↷</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </header>
+          {error && <p className="form-error canvas-error" role="alert">{error}</p>}
+          <div className="tree-canvas">
+            {selectedTree && (
+              <div className="canvas-add-person">
+                <button
+                  className={`canvas-add-person-toggle${addPersonOpen ? " is-open" : ""}`}
+                  type="button"
+                  aria-expanded={addPersonOpen}
+                  aria-controls="canvas-add-person-form"
+                  aria-label={t(addPersonOpen ? "tree.hideAddPerson" : "tree.addPerson")}
+                  title={t(addPersonOpen ? "tree.hide" : "tree.addPerson")}
+                  onClick={() => setAddPersonOpen((open) => !open)}
+                >
+                  <span aria-hidden="true">+</span>
+                </button>
+                {addPersonOpen && (
+                  <form
+                    id="canvas-add-person-form"
+                    className="related-person-form canvas-add-person-form"
+                    onSubmit={(event) => void handleCreatePerson(event)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Escape") setAddPersonOpen(false);
+                    }}
+                  >
+                    <strong>{t("person.addPerson")}</strong>
+                    <input
+                      ref={addPersonFirstNameRef}
+                      aria-label={t("common.firstName")}
+                      placeholder={t("common.firstName")}
+                      autoFocus
+                      value={firstName}
+                      onChange={(event) => setFirstName(event.target.value)}
+                      maxLength={100}
+                      required
+                    />
+                    <input
+                      aria-label={t("common.lastName")}
+                      placeholder={t("common.lastName")}
+                      value={lastName}
+                      onChange={(event) => setLastName(event.target.value)}
+                      maxLength={100}
+                      required
+                    />
+                    <div className="canvas-add-person-years">
+                      <input
+                        aria-label={t("common.birthYear")}
+                        placeholder={t("common.born")}
+                        type="number"
+                        min={1}
+                        max={9999}
+                        step={1}
+                        value={birthYear}
+                        onChange={(event) => setBirthYear(event.target.value)}
+                      />
+                      <input
+                        aria-label={t("common.deathYear")}
+                        placeholder={t("common.died")}
+                        type="number"
+                        min={1}
+                        max={9999}
+                        step={1}
+                        value={deathYear}
+                        onChange={(event) => setDeathYear(event.target.value)}
+                      />
+                    </div>
+                    <div className="related-person-actions">
+                      <button type="button" onClick={() => setAddPersonOpen(false)}>{t("common.close")}</button>
+                      <button type="submit" disabled={saving}>{saving ? t("person.adding") : t("person.addPerson")}</button>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
+            {!selectedTree ? (
+              <div className="canvas-empty">
+                <span className="empty-tree-icon" aria-hidden="true">✳</span>
+                <h3>{t("tree.emptyTitle")}</h3>
+                <p>{t("tree.emptyText")}</p>
+              </div>
+            ) : canvasLoading ? (
+              <div className="canvas-empty"><p>{t("tree.loadingTree")}</p></div>
+            ) : nodes.length === 0 ? (
+              <div className="canvas-empty">
+                <span className="empty-tree-icon" aria-hidden="true">✳</span>
+                <h3>{t("tree.newBranchTitle")}</h3>
+                <p>{t("tree.newBranchText")}</p>
+              </div>
+            ) : (
+              <HoveredPersonContext.Provider value={hoveredPersonId}>
+              <ReactFlow<PersonTreeNode, FamilyTreeEdge>
+                nodes={nodes}
+                edges={edges}
+                nodeTypes={nodeTypes}
+                edgeTypes={edgeTypes}
+                onNodesChange={onNodesChange}
+                onEdgesChange={onEdgesChange}
+                onNodeMouseEnter={(_, node) => setHoveredPersonId(node.id)}
+                onNodeMouseLeave={() => setHoveredPersonId(null)}
+                onNodeDragStart={(_, __, draggedNodes) => handleNodeDragStart(draggedNodes)}
+                onNodeDragStop={(_, __, draggedNodes) => handleNodeDragStop(draggedNodes)}
+                onConnect={(connection) => void handleConnect(connection)}
+                selectionOnDrag
+                selectionMode={SelectionMode.Partial}
+                panOnDrag={[1, 2]}
+                fitView
+                fitViewOptions={{ padding: 0.2 }}
+                minZoom={0.2}
+                maxZoom={1.5}
+                proOptions={{ hideAttribution: true }}
+              >
+                {selectedElementsCount > 0 && (
+                  <Panel position="top-right" className="selection-action-panel">
+                    <button
+                      className="selection-delete-button"
+                      type="button"
+                      disabled={deletingSelection}
+                      onClick={() => void handleDeleteSelection()}
+                    >
+                      <span className="connection-delete-icon" aria-hidden="true" />
+                      {deletingSelection ? t("common.deleting") : t("common.deleteSelected", { count: selectedElementsCount })}
+                    </button>
+                  </Panel>
+                )}
+                <Background color="#bdc9b8" gap={28} size={1} />
+                <Controls position="bottom-right" />
+              </ReactFlow>
+              </HoveredPersonContext.Provider>
+            )}
+          </div>
+        </section>
+      </main>
+    </div>
   );
 }

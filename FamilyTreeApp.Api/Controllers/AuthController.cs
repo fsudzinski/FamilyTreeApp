@@ -94,6 +94,20 @@ public class AuthController(UserManager<ApplicationUser> userManager, IConfigura
         });
     }
 
+    // No [Authorize]: clearing the cookie should also work when the token has already expired.
+    [HttpPost("logout")]
+    public IActionResult Logout()
+    {
+        Response.Cookies.Delete("auth_token", new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = false, // keep in sync with SetAuthCookie
+            SameSite = SameSiteMode.Lax
+        });
+
+        return NoContent();
+    }
+
     private string GenerateJwtToken(ApplicationUser user)
     {
         var issuer = _configuration["Jwt:Issuer"] ?? string.Empty;

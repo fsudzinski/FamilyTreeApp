@@ -1,48 +1,6 @@
-.tree-sidebar-nav {
-  display: flex;
-  gap: 6px;
-  margin-top: -12px;
-}
-
-.tree-sidebar-nav a {
-  padding: 8px 10px;
-  border-radius: 4px;
-  color: #315844;
-  font-size: 0.8rem;
-  font-weight: 700;
-  text-decoration: none;
-  border: 1px solid #d3d9cd;
-  background: #f5f6ef;
-}
-
-.tree-sidebar-nav a:hover {
-  background: #eaf0e5;
-}
-
-/* Same look as the tree page toolbar buttons (.layout-reset-button). */
-.comparison-header nav a,
-.comparison-header nav span {
-  display: inline-flex;
-  min-height: 38px;
-  box-sizing: border-box;
-  align-items: center;
-  padding: 8px 12px;
-  border: 1px solid #a7b6a3;
-  border-radius: 4px;
-  color: #315844;
-  background: #fbfaf5;
-  font-size: 0.82rem;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.comparison-header nav a:hover {
-  background: #eaf0e5;
-}
-
 .tree-comparison-page {
   display: grid;
-  min-height: 100vh;
+  min-height: calc(100vh - var(--top-bar-height));
   align-content: start;
   gap: 24px;
   padding: 22px clamp(16px, 4vw, 52px) 36px;
@@ -50,9 +8,6 @@
   background: #f2f2e9;
 }
 
-.comparison-header,
-.comparison-header nav,
-.comparison-brand,
 .comparison-tree-selectors,
 .comparison-section-heading,
 .comparison-candidate-heading,
@@ -63,49 +18,9 @@
   align-items: center;
 }
 
-.comparison-header,
 .comparison-section-heading {
   justify-content: space-between;
   gap: 18px;
-}
-
-.comparison-header {
-  padding-bottom: 16px;
-  border-bottom: 1px solid #d3d8ca;
-}
-
-.comparison-brand {
-  gap: 12px;
-  color: inherit;
-  text-decoration: none;
-}
-
-.comparison-brand > span:last-child {
-  display: grid;
-  gap: 2px;
-}
-
-.comparison-brand .eyebrow {
-  margin: 0;
-  font-size: 0.62rem;
-}
-
-/* Same as the trees page sidebar title (.sidebar-brand h1). */
-.comparison-brand strong {
-  color: #293a31;
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 1.28rem;
-  font-weight: 500;
-  line-height: 1.15;
-}
-
-.comparison-header nav {
-  gap: 4px;
-}
-
-.comparison-header nav span[aria-current="page"] {
-  color: #293a31;
-  background: #e4eadf;
 }
 
 .comparison-setup {
@@ -493,19 +408,9 @@
 }
 
 @media (max-width: 760px) {
-  .tree-sidebar-nav {
-    margin-top: -6px;
-  }
-
   .tree-comparison-page {
     gap: 18px;
     padding: 16px 16px 28px;
-  }
-
-  .comparison-header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 12px;
   }
 
   .comparison-tree-selectors {

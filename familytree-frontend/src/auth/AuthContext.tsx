@@ -24,6 +24,7 @@ type AuthContextValue = {
   user: AuthUser | null;
   status: AuthStatus;
   refreshUser: () => Promise<void>;
+  logout: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -50,12 +51,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const logout = useCallback(async () => {
+    // Clear the local session even if the request fails, so the user is never stuck signed in here.
+    try {
+      await api.post("/auth/logout");
+    } finally {
+      setUser(null);
+      setStatus("unauthenticated");
+    }
+  }, []);
+
   useEffect(() => {
     void refreshUser();
   }, [refreshUser]);
 
   return (
-    <AuthContext.Provider value={{ user, status, refreshUser }}>
+    <AuthContext.Provider value={{ user, status, refreshUser, logout }}>
       {children}
     </AuthContext.Provider>
   );
