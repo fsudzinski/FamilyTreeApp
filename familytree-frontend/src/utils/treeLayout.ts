@@ -215,10 +215,12 @@ export function arrangePeople(
     }
   }
 
+  const finalPositions = resolveUnsavedPositions(people, parentsOf, partners, positions, computed);
+
   return people.map((person) => ({
     id: person.id,
     type: "person",
-    position: positions[person.id] ?? computed.get(person.id) ?? { x: 0, y: 0 },
+    position: finalPositions.get(person.id) ?? { x: 0, y: 0 },
     data: {
       person,
       canAddParent: (parentsOf.get(person.id)?.length ?? 0) < 2,
@@ -227,6 +229,81 @@ export function arrangePeople(
       onAddRelated,
     },
   }));
+}
+
+/**
+ * Saved positions win. A person without one (e.g. just added) would otherwise get its
+ * position from a fresh auto-layout, whose frame no longer matches the saved positions of
+ * everyone else — a new parent lands exactly where its child used to be. Instead, place it
+ * relative to an already-positioned relative: keep the offset the auto-layout gives between
+ * them, then nudge sideways until it no longer overlaps anyone.
+ */
+function resolveUnsavedPositions(
+  people: Person[],
+  parentsOf: Map<string, string[]>,
+  partners: Map<string, Set<string>>,
+  saved: Record<string, SavedPosition>,
+  computed: Map<string, SavedPosition>,
+): Map<string, SavedPosition> {
+  const resolved = new Map<string, SavedPosition>();
+  for (const person of people) {
+    const position = saved[person.id];
+    if (position) resolved.set(person.id, position);
+  }
+  if (resolved.size === 0) return new Map(computed);
+
+  // Partners first, so a second parent sits beside the first rather than being placed from the child.
+  const relatives = new Map<string, string[]>(
+    people.map((person) => [person.id, [...(partners.get(person.id) ?? [])]]),
+  );
+  for (const [childId, parents] of parentsOf) {
+    for (const parentId of parents) {
+      relatives.get(childId)?.push(parentId);
+      relatives.get(parentId)?.push(childId);
+    }
+  }
+
+  const overlaps = (candidate: SavedPosition) => [...resolved.values()].some((other) =>
+    Math.abs(other.x - candidate.x) < PERSON_NODE_WIDTH + SIBLING_GAP / 2 &&
+    Math.abs(other.y - candidate.y) < PERSON_NODE_HEIGHT + ROW_GAP / 2,
+  );
+  const freeSpotNear = (candidate: SavedPosition) => {
+    const step = PERSON_NODE_WIDTH + SIBLING_GAP;
+    for (let offset = 0; offset < 100; offset += 1) {
+      for (const direction of offset === 0 ? [0] : [1, -1]) {
+        const shifted = { x: candidate.x + direction * offset * step, y: candidate.y };
+        if (!overlaps(shifted)) return shifted;
+      }
+    }
+    return candidate;
+  };
+
+  let pending = people.filter((person) => !resolved.has(person.id));
+  while (pending.length > 0) {
+    const stillPending: Person[] = [];
+    for (const person of pending) {
+      const own = computed.get(person.id);
+      const anchorId = relatives.get(person.id)?.find((id) => resolved.has(id) && computed.has(id));
+      if (!own || !anchorId) {
+        stillPending.push(person);
+        continue;
+      }
+      const anchorFinal = resolved.get(anchorId)!;
+      const anchorComputed = computed.get(anchorId)!;
+      resolved.set(person.id, freeSpotNear({
+        x: own.x + anchorFinal.x - anchorComputed.x,
+        y: own.y + anchorFinal.y - anchorComputed.y,
+      }));
+    }
+    if (stillPending.length === pending.length) break;
+    pending = stillPending;
+  }
+
+  // Unconnected new people: use the auto-layout spot, kept clear of existing nodes.
+  for (const person of pending) {
+    resolved.set(person.id, freeSpotNear(computed.get(person.id) ?? { x: 0, y: 0 }));
+  }
+  return resolved;
 }
 
 export function routeSiblingConnections(
