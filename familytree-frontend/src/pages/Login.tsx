@@ -2,6 +2,8 @@ import { useState } from "react";
 import { login } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import LanguageSwitcher from "../components/LanguageSwitcher";
 import { getErrorMessage } from "../utils/apiError";
 
 type Form = {
@@ -18,6 +20,7 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { status, refreshUser } = useAuth();
 
@@ -40,14 +43,14 @@ export default function Login() {
       navigate("/trees");
 
     } catch (err) {
-      setError(getErrorMessage(err, "Login failed."));
+      setError(getErrorMessage(err, t("auth.loginFailed")));
     } finally {
       setLoading(false);
     }
   };
 
   if (status === "loading") {
-    return <main className="status-page"><p>Checking your session...</p></main>;
+    return <main className="status-page"><p>{t("common.checkingSession")}</p></main>;
   }
 
   if (status === "authenticated") {
@@ -57,13 +60,14 @@ export default function Login() {
   return (
     <main className="auth-page">
       <section className="auth-panel">
-        <p className="eyebrow">Family tree</p>
-        <h1>Welcome back</h1>
-        <p className="page-intro">Sign in to continue building your family history.</p>
+        <LanguageSwitcher className="auth-language-switcher" />
+        <p className="eyebrow">{t("auth.eyebrow")}</p>
+        <h1>{t("auth.loginTitle")}</h1>
+        <p className="page-intro">{t("auth.loginIntro")}</p>
 
         <form className="form-stack" onSubmit={handleSubmit}>
           <div className="field">
-            <label htmlFor="login-email">Email</label>
+            <label htmlFor="login-email">{t("auth.email")}</label>
             <input
               id="login-email"
               type="email"
@@ -75,7 +79,7 @@ export default function Login() {
             />
           </div>
           <div className="field">
-            <label htmlFor="login-password">Password</label>
+            <label htmlFor="login-password">{t("auth.password")}</label>
             <input
               id="login-password"
               type="password"
@@ -92,12 +96,12 @@ export default function Login() {
           {error && <p className="form-error" role="alert">{error}</p>}
 
           <button className="primary-button" type="submit" disabled={loading}>
-            {loading ? "Signing in..." : "Sign in"}
+            {loading ? t("auth.signingIn") : t("auth.signIn")}
           </button>
         </form>
 
         <p className="auth-switch">
-          New here? <Link to="/register">Create an account</Link>
+          {t("auth.newHere")} <Link to="/register">{t("auth.createAccountLink")}</Link>
         </p>
       </section>
     </main>

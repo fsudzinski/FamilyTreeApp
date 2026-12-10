@@ -18,7 +18,7 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type FormEvent } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, Navigate } from "react-router-dom";
 import {
   createFamilyTree,
@@ -36,7 +36,10 @@ import {
   updatePerson,
 } from "../api/persons";
 import { createRelationship, deleteRelationship } from "../api/relationships";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/AuthContext";
+import LanguageSwitcher from "../components/LanguageSwitcher";
+import i18n from "../i18n";
 import { getErrorMessage as errorMessage } from "../utils/apiError";
 
 type NameField = "firstName" | "lastName";
@@ -115,6 +118,7 @@ export function ConnectionEdgeView({
   style,
 }: EdgeProps<FamilyTreeEdge>) {
   const hasMultipleSelectedElements = useHasMultipleSelectedElements();
+  const { t } = useTranslation();
   const [curvedPath, curvedLabelX, curvedLabelY] = getBezierPath({
     sourceX,
     sourceY,
@@ -221,8 +225,8 @@ export function ConnectionEdgeView({
           <button
             className="connection-delete-button nodrag nopan"
             type="button"
-            aria-label="Remove connection"
-            title="Remove connection"
+            aria-label={t("person.removeConnection")}
+            title={t("person.removeConnection")}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
             onClick={(event) => {
               event.stopPropagation();
@@ -248,6 +252,7 @@ function useHasMultipleSelectedElements() {
 
 export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
   const hasMultipleSelectedElements = useHasMultipleSelectedElements();
+  const { t } = useTranslation();
   const [editingField, setEditingField] = useState<PersonField | null>(null);
   const [draft, setDraft] = useState("");
   const [addingSide, setAddingSide] = useState<RelationshipSide | null>(null);
@@ -288,7 +293,7 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
       return (
         <input
           className="person-inline-input nodrag"
-          aria-label={`Edit ${field === "firstName" ? "first" : "last"} name`}
+          aria-label={t(field === "firstName" ? "person.editFirstName" : "person.editLastName")}
           autoFocus
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -308,7 +313,7 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
       <button
         className={`person-name-part nodrag${field === "lastName" ? " person-last-name" : ""}`}
         type="button"
-        title="Double-click or press Enter to edit"
+        title={t("person.editHint")}
         onDoubleClick={(event) => {
           event.stopPropagation();
           startEditing(field);
@@ -334,7 +339,7 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
           min={1}
           max={9999}
           step={1}
-          aria-label={`Edit ${field === "birthYear" ? "birth" : "death"} year`}
+          aria-label={t(field === "birthYear" ? "person.editBirthYear" : "person.editDeathYear")}
           autoFocus
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
@@ -355,8 +360,8 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
       <button
         className="person-year-button nodrag"
         type="button"
-        aria-label={`${field === "birthYear" ? "Birth" : "Death"} year: ${year ?? "not set"}`}
-        title={`Double-click to edit ${field === "birthYear" ? "birth" : "death"} year`}
+        aria-label={t(field === "birthYear" ? "person.birthYearValue" : "person.deathYearValue", { year: year ?? t("person.yearNotSet") })}
+        title={t(field === "birthYear" ? "person.editBirthYearHint" : "person.editDeathYearHint")}
         onDoubleClick={(event) => {
           event.stopPropagation();
           startEditing(field);
@@ -368,7 +373,7 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
           }
         }}
       >
-        {year ?? (field === "birthYear" ? "Born" : "Died")}
+        {year ?? t(field === "birthYear" ? "common.born" : "common.died")}
       </button>
     );
   }
@@ -409,8 +414,8 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
         <button
           className="person-add-button person-add-parent nodrag nopan"
           type="button"
-          aria-label={`Add a parent of ${data.person.firstName} ${data.person.lastName}`}
-          title="Add parent"
+          aria-label={t("person.addParentOf", { name: fullName(data.person) })}
+          title={t("person.addParent")}
           onClick={(event) => openRelatedForm("parent", event)}
         >
           +
@@ -420,12 +425,11 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
         <button
           className="person-delete-button nodrag"
           type="button"
-          aria-label={`Delete ${data.person.firstName} ${data.person.lastName}`}
-          title="Delete this person"
+          aria-label={t("person.deleteNamed", { name: fullName(data.person) })}
+          title={t("person.deleteThis")}
           onClick={(event) => {
             event.stopPropagation();
-            const fullName = `${data.person.firstName} ${data.person.lastName}`;
-            if (window.confirm(`Delete ${fullName} and their parent-child links?`)) {
+            if (window.confirm(t("person.confirmDelete", { name: fullName(data.person) }))) {
               void data.onDelete(data.person);
             }
           }}
@@ -444,8 +448,8 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
         <button
           className="person-add-button person-add-child nodrag nopan"
           type="button"
-          aria-label={`Add a child of ${data.person.firstName} ${data.person.lastName}`}
-          title="Add child"
+          aria-label={t("person.addChildOf", { name: fullName(data.person) })}
+          title={t("person.addChild")}
           onClick={(event) => openRelatedForm("child", event)}
         >
           +
@@ -457,10 +461,10 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
           onSubmit={(event) => void submitRelatedPerson(event)}
           onClick={(event) => event.stopPropagation()}
         >
-          <strong>Add {addingSide}</strong>
+          <strong>{t(addingSide === "parent" ? "person.addParentTitle" : "person.addChildTitle")}</strong>
           <input
-            aria-label="First name"
-            placeholder="First name"
+            aria-label={t("common.firstName")}
+            placeholder={t("common.firstName")}
             autoFocus
             value={relatedFirstName}
             onChange={(event) => setRelatedFirstName(event.target.value)}
@@ -468,17 +472,17 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
             required
           />
           <input
-            aria-label="Last name"
-            placeholder="Last name"
+            aria-label={t("common.lastName")}
+            placeholder={t("common.lastName")}
             value={relatedLastName}
             onChange={(event) => setRelatedLastName(event.target.value)}
             maxLength={100}
             required
           />
           <div className="related-person-actions">
-            <button type="button" onClick={() => setAddingSide(null)}>Cancel</button>
+            <button type="button" onClick={() => setAddingSide(null)}>{t("common.cancel")}</button>
             <button type="submit" disabled={adding}>
-              {adding ? "Adding..." : "Add person"}
+              {adding ? t("person.adding") : t("person.addPerson")}
             </button>
           </div>
         </form>
@@ -508,6 +512,7 @@ function savedPositions(treeId: string): Record<string, SavedPosition> {
 
 export default function TreeView() {
   const { status, refreshUser } = useAuth();
+  const { t } = useTranslation();
   const [trees, setTrees] = useState<FamilyTree[]>([]);
   const [selectedTreeId, setSelectedTreeId] = useState<string | null>(null);
   const [treeName, setTreeName] = useState("");
@@ -518,6 +523,8 @@ export default function TreeView() {
   const [lastName, setLastName] = useState("");
   const [birthYear, setBirthYear] = useState("");
   const [deathYear, setDeathYear] = useState("");
+  const [addPersonOpen, setAddPersonOpen] = useState(false);
+  const addPersonFirstNameRef = useRef<HTMLInputElement>(null);
   const [treesLoading, setTreesLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [reloadCount, setReloadCount] = useState(0);
@@ -573,7 +580,7 @@ export default function TreeView() {
   ): Promise<PersonSnapshot[]> => {
     const snapshots = personIds.map(resolveId).map((personId) => {
       const node = nodesRef.current.find((candidate) => candidate.id === personId);
-      if (!node) throw new Error("That person is no longer in this tree.");
+      if (!node) throw new Error(i18n.t("person.noLongerInTree"));
       return {
         person: node.data.person,
         position: node.position,
@@ -692,8 +699,8 @@ export default function TreeView() {
     });
     if (!moved) return;
     const label = draggedNodes.length === 1
-      ? `move ${fullName(draggedNodes[0].data.person)}`
-      : `move ${draggedNodes.length} people`;
+      ? i18n.t("history.move", { name: fullName(draggedNodes[0].data.person) })
+      : i18n.t("history.movePeople", { count: draggedNodes.length });
     recordHistory({ label, undo: () => applyPositions(before), redo: () => applyPositions(after) });
   }
 
@@ -703,7 +710,7 @@ export default function TreeView() {
       await (direction === "undo" ? undoHistory() : redoHistory());
       setError(null);
     } catch (requestError) {
-      setError(`Could not ${direction}: ${errorMessage(requestError)}`);
+      setError(i18n.t(direction === "undo" ? "tree.undoFailed" : "tree.redoFailed", { message: errorMessage(requestError) }));
     }
   }, [undoHistory, redoHistory, treeLoading]);
 
@@ -740,7 +747,7 @@ export default function TreeView() {
     try {
       await writePerson(updatedPerson);
       recordHistory({
-        label: `edit ${fullName(person)}`,
+        label: i18n.t("history.edit", { name: fullName(person) }),
         undo: () => writePerson(person),
         redo: () => writePerson(updatedPerson),
       });
@@ -755,7 +762,7 @@ export default function TreeView() {
     const treeId = person.familyTreeId ?? selectedTreeId;
     try {
       const removed = await removePeople([person.id]);
-      if (treeId) recordRemoved(`delete ${fullName(person)}`, treeId, removed);
+      if (treeId) recordRemoved(i18n.t("history.delete", { name: fullName(person) }), treeId, removed);
       setError(null);
     } catch (requestError) {
       setError(errorMessage(requestError));
@@ -773,7 +780,7 @@ export default function TreeView() {
       const pairs = relationships?.length ? relationships : [{ parentId, childId }];
       await removePeople([], pairs);
       if (selectedTreeId) {
-        recordRemoved(pairs.length === 1 ? "remove connection" : `remove ${pairs.length} connections`, selectedTreeId, [], pairs);
+        recordRemoved(i18n.t(pairs.length === 1 ? "history.removeConnection" : "history.removeConnections", { count: pairs.length }), selectedTreeId, [], pairs);
       }
     } catch (requestError) {
       setError(errorMessage(requestError));
@@ -794,10 +801,10 @@ export default function TreeView() {
       .map((pair) => [`${pair.parentId}:${pair.childId}`, pair]),
     ).values()];
     const confirmation = [
-      selectedNodes.length > 0 ? `${selectedNodes.length} ${selectedNodes.length === 1 ? "person" : "people"}` : "",
-      relationsToDelete.length > 0 ? `${relationsToDelete.length} ${relationsToDelete.length === 1 ? "connection" : "connections"}` : "",
-    ].filter(Boolean).join(" and ");
-    if (!window.confirm(`Delete ${confirmation}?`)) return;
+      selectedNodes.length > 0 ? t("tree.selectionPeople", { count: selectedNodes.length }) : "",
+      relationsToDelete.length > 0 ? t("tree.selectionConnections", { count: relationsToDelete.length }) : "",
+    ].filter(Boolean).join(t("common.and"));
+    if (!window.confirm(t("tree.confirmDeleteSelection", { items: confirmation }))) return;
 
     const treeId = selectedTreeId;
     setDeletingSelection(true);
@@ -806,8 +813,8 @@ export default function TreeView() {
       const removed = await removePeople(selectedNodes.map((node) => node.id), relationsToDelete);
       if (treeId) {
         const label = selectedNodes.length === 1 && relationsToDelete.length === 0
-          ? `delete ${fullName(selectedNodes[0].data.person)}`
-          : `delete ${confirmation}`;
+          ? t("history.delete", { name: fullName(selectedNodes[0].data.person) })
+          : t("history.deleteItems", { items: confirmation });
         recordRemoved(label, treeId, removed, relationsToDelete);
       }
     } catch (requestError) {
@@ -824,7 +831,7 @@ export default function TreeView() {
     relatedLastName: string,
   ) => {
     const treeId = person.familyTreeId ?? selectedTreeId;
-    if (!treeId) throw new Error("Select a family tree first.");
+    if (!treeId) throw new Error(i18n.t("tree.selectTreeFirst"));
 
     try {
       const relatedPerson = await createPerson({
@@ -842,7 +849,7 @@ export default function TreeView() {
         throw relationshipError;
       }
 
-      recordAddedPeople(`add ${fullName(relatedPerson)}`, treeId, [relatedPerson.id]);
+      recordAddedPeople(i18n.t("history.add", { name: fullName(relatedPerson) }), treeId, [relatedPerson.id]);
       setReadyTreeId(null);
       setLoadedTreeId(null);
       setError(null);
@@ -992,7 +999,7 @@ export default function TreeView() {
   }
 
   async function handleDeleteTree(tree: FamilyTree) {
-    if (!window.confirm(`Delete "${tree.name}" and all its people and relationships? This cannot be undone.`)) {
+    if (!window.confirm(t("tree.confirmDeleteTree", { name: tree.name }))) {
       return;
     }
 
@@ -1031,11 +1038,13 @@ export default function TreeView() {
         birthYear: birthYear ? Number(birthYear) : null,
         deathYear: deathYear ? Number(deathYear) : null,
       });
-      recordAddedPeople(`add ${fullName(created)}`, selectedTreeId, [created.id]);
+      recordAddedPeople(t("history.add", { name: fullName(created) }), selectedTreeId, [created.id]);
+      // The popup stays open: clear it and get it ready for the next person.
       setFirstName("");
       setLastName("");
       setBirthYear("");
       setDeathYear("");
+      addPersonFirstNameRef.current?.focus();
       setReadyTreeId(null);
       setLoadedTreeId(null);
       setReloadCount((count) => count + 1);
@@ -1056,7 +1065,7 @@ export default function TreeView() {
       reloadSelectedTree();
       if (treeId) {
         recordHistory({
-          label: "add connection",
+          label: t("history.addConnection"),
           undo: async () => { await removePeople([], [pair]); },
           redo: () => restorePeople(treeId, [], [pair]),
         });
@@ -1085,7 +1094,7 @@ export default function TreeView() {
       connectionStyle,
     ));
     const after = new Map(resetNodes.map((node) => [node.id, node.position]));
-    recordHistory({ label: "reset layout", undo: () => applyPositions(before), redo: () => applyPositions(after) });
+    recordHistory({ label: t("history.resetLayout"), undo: () => applyPositions(before), redo: () => applyPositions(after) });
   }
 
   function handleToggleConnectionStyle() {
@@ -1099,13 +1108,13 @@ export default function TreeView() {
     ));
   }
 
-  if (status === "loading") return <main className="status-page"><p>Checking your session...</p></main>;
+  if (status === "loading") return <main className="status-page"><p>{t("common.checkingSession")}</p></main>;
   if (status === "unauthenticated") return <Navigate to="/login" replace />;
   if (status === "error") {
     return (
       <main className="status-page">
-        <p className="form-error" role="alert">Could not verify your session.</p>
-        <button className="primary-button" type="button" onClick={() => void refreshUser()}>Try again</button>
+        <p className="form-error" role="alert">{t("common.sessionError")}</p>
+        <button className="primary-button" type="button" onClick={() => void refreshUser()}>{t("common.tryAgain")}</button>
       </main>
     );
   }
@@ -1121,29 +1130,33 @@ export default function TreeView() {
         <header className="sidebar-brand">
           <span className="brand-mark" aria-hidden="true">F</span>
           <div>
-            <p className="eyebrow">Family archive</p>
-            <h1>Roots &amp; Branches</h1>
+            <p className="eyebrow">{t("common.familyArchive")}</p>
+            <h1>{t("common.appName")}</h1>
           </div>
         </header>
-        <nav className="tree-sidebar-nav" aria-label="Family tree pages">
-          <Link to="/compare">Compare trees</Link>
+        <nav className="tree-sidebar-nav" aria-label={t("common.pagesNav")}>
+          <Link to="/compare">{t("common.compareTrees")}</Link>
+          <LanguageSwitcher />
         </nav>
 
         <section className="sidebar-section tree-list-section" aria-labelledby="sidebar-trees-heading">
           <div className="sidebar-section-heading">
-            <h2 id="sidebar-trees-heading">Your trees</h2>
+            <h2 id="sidebar-trees-heading">{t("tree.yourTrees")}</h2>
             <span className="tree-count">{trees.length}</span>
           </div>
-          {treesLoading ? <p className="sidebar-hint">Loading trees...</p> : trees.length === 0 ? (
-            <p className="sidebar-hint">Create a family tree to begin.</p>
+          {treesLoading ? <p className="sidebar-hint">{t("tree.loadingTrees")}</p> : trees.length === 0 ? (
+            <p className="sidebar-hint">{t("tree.noTrees")}</p>
           ) : (
-            <ul className="sidebar-tree-list">
+            <ul
+              className="sidebar-tree-list"
+              style={{ "--tree-list-min-rows": Math.min(trees.length, 3) } as CSSProperties}
+            >
               {trees.map((tree) => (
                 <li className="sidebar-tree-item" key={tree.id}>
                   {editingTreeId === tree.id ? (
                     <form className="sidebar-tree-edit-form" onSubmit={(event) => void handleRenameTree(event, tree)}>
                       <input
-                        aria-label="Family tree name"
+                        aria-label={t("tree.treeNameLabel")}
                         value={editedTreeName}
                         onChange={(event) => setEditedTreeName(event.target.value)}
                         maxLength={100}
@@ -1152,7 +1165,7 @@ export default function TreeView() {
                       />
                       <div className="sidebar-tree-edit-actions">
                         <button type="submit" disabled={treeActionId === tree.id || !editedTreeName.trim()}>
-                          {treeActionId === tree.id ? "Saving..." : "Save"}
+                          {treeActionId === tree.id ? t("common.saving") : t("common.save")}
                         </button>
                         <button
                           type="button"
@@ -1162,7 +1175,7 @@ export default function TreeView() {
                             setEditedTreeName("");
                           }}
                         >
-                          Cancel
+                          {t("common.cancel")}
                         </button>
                       </div>
                     </form>
@@ -1188,25 +1201,25 @@ export default function TreeView() {
                         <button
                           className="sidebar-tree-action"
                           type="button"
-                          aria-label={`Rename ${tree.name}`}
-                          title="Rename tree"
+                          aria-label={t("tree.renameNamed", { name: tree.name })}
+                          title={t("tree.renameTree")}
                           disabled={treeActionId !== null}
                           onClick={() => {
                             setEditingTreeId(tree.id);
                             setEditedTreeName(tree.name);
                           }}
                         >
-                          Edit
+                          {t("common.edit")}
                         </button>
                         <button
                           className="sidebar-tree-action sidebar-tree-delete"
                           type="button"
-                          aria-label={`Delete ${tree.name}`}
-                          title="Delete tree"
+                          aria-label={t("tree.deleteNamed", { name: tree.name })}
+                          title={t("tree.deleteTree")}
                           disabled={treeActionId !== null}
                           onClick={() => void handleDeleteTree(tree)}
                         >
-                          Delete
+                          {t("common.delete")}
                         </button>
                       </div>
                     </>
@@ -1217,48 +1230,37 @@ export default function TreeView() {
           )}
 
           <form className="sidebar-form" onSubmit={handleCreateTree}>
-            <label htmlFor="new-tree-name">Create a tree</label>
+            <label htmlFor="new-tree-name">{t("tree.createTree")}</label>
             <input
               id="new-tree-name"
               value={treeName}
               onChange={(event) => setTreeName(event.target.value)}
               maxLength={100}
-              placeholder="e.g. The Morgan family"
+              placeholder={t("tree.createTreePlaceholder")}
               required
             />
             <button className="sidebar-add-button" type="submit" disabled={saving || !treeName.trim()}>
-              {saving ? "Creating..." : "+ New family tree"}
+              {saving ? t("tree.creating") : t("tree.newTree")}
             </button>
           </form>
         </section>
 
-        {selectedTree && (
-          <section className="sidebar-section add-person-section" aria-labelledby="add-person-heading">
-            <h2 id="add-person-heading">Add a person</h2>
-            <form className="sidebar-form" onSubmit={handleCreatePerson}>
-              <label htmlFor="person-first-name">First name</label>
-              <input id="person-first-name" value={firstName} onChange={(event) => setFirstName(event.target.value)} maxLength={100} required />
-              <label htmlFor="person-last-name">Last name</label>
-              <input id="person-last-name" value={lastName} onChange={(event) => setLastName(event.target.value)} maxLength={100} required />
-              <label htmlFor="person-birth-year">Birth year</label>
-              <input id="person-birth-year" type="number" min={1} max={9999} step={1} value={birthYear} onChange={(event) => setBirthYear(event.target.value)} />
-              <label htmlFor="person-death-year">Death year</label>
-              <input id="person-death-year" type="number" min={1} max={9999} step={1} value={deathYear} onChange={(event) => setDeathYear(event.target.value)} />
-              <button className="sidebar-add-button" type="submit" disabled={saving}>
-                {saving ? "Adding..." : "+ Add person"}
-              </button>
-            </form>
-          </section>
-        )}
-
-        <p className="sidebar-footnote">Hover a person and use + above or below to add a connected parent or child. Select a connection to remove it. Drag nodes to arrange your tree.</p>
+        <p className="sidebar-footnote">{t("tree.footnote")}</p>
       </aside>
 
-      <section className="tree-canvas-panel" aria-label="Family tree canvas">
+      <section className="tree-canvas-panel" aria-label={t("tree.canvasLabel")}>
         <header className="canvas-header">
           <div>
-            <p className="eyebrow">Family tree view</p>
-            <h2>{selectedTree?.name ?? "Choose a family tree"}</h2>
+            <p className="eyebrow">{t("tree.viewEyebrow")}</p>
+            <div className="canvas-title-row">
+              <h2>{selectedTree?.name ?? t("tree.chooseTree")}</h2>
+              {selectedTree && (
+                <>
+                  <span className="canvas-title-separator" aria-hidden="true">|</span>
+                  <span className="canvas-person-count">{t("common.people", { count: nodes.length })}</span>
+                </>
+              )}
+            </div>
           </div>
           {selectedTree && (
             <div className="canvas-header-actions">
@@ -1268,37 +1270,16 @@ export default function TreeView() {
                 onClick={() => void handleToggleVisibility(selectedTree)}
                 disabled={treeActionId === selectedTree.id}
                 aria-pressed={selectedTree.visibility === 1}
-                title={selectedTree.visibility === 1 ? "Public tree. Click to make it private." : "Private tree. Click to make it public."}
+                title={t(selectedTree.visibility === 1 ? "tree.publicHint" : "tree.privateHint")}
               >
-                {selectedTree.visibility === 1 ? "Public" : "Private"}
+                {t(selectedTree.visibility === 1 ? "tree.public" : "tree.private")}
               </button>
-              <span className="canvas-person-count">{nodes.length} people</span>
-              <div className="history-buttons" role="group" aria-label="History">
-                <button
-                  className="layout-reset-button"
-                  type="button"
-                  onClick={() => void runHistory("undo")}
-                  disabled={!history.undoLabel || history.busy || treeLoading}
-                  title={history.undoLabel ? `Undo ${history.undoLabel} (Ctrl+Z)` : "Nothing to undo"}
-                >
-                  <span aria-hidden="true">↶</span> Undo
-                </button>
-                <button
-                  className="layout-reset-button"
-                  type="button"
-                  onClick={() => void runHistory("redo")}
-                  disabled={!history.redoLabel || history.busy || treeLoading}
-                  title={history.redoLabel ? `Redo ${history.redoLabel} (Ctrl+Y)` : "Nothing to redo"}
-                >
-                  Redo <span aria-hidden="true">↷</span>
-                </button>
-              </div>
               <button
                 className="layout-reset-button"
                 type="button"
                 onClick={handleToggleConnectionStyle}
               >
-                {connectionStyle === "straight" ? "Curved lines" : "Straight lines"}
+                {t(connectionStyle === "straight" ? "common.curvedLines" : "common.straightLines")}
               </button>
               <button
                 className="layout-reset-button"
@@ -1306,26 +1287,118 @@ export default function TreeView() {
                 onClick={handleResetLayout}
                 disabled={canvasLoading || nodes.length === 0}
               >
-                Reset layout
+                {t("common.resetLayout")}
               </button>
+              <span className="canvas-header-divider" role="separator" aria-orientation="vertical" />
+              <div className="history-buttons" role="group" aria-label={t("tree.historyGroup")}>
+                <button
+                  className="layout-reset-button"
+                  type="button"
+                  onClick={() => void runHistory("undo")}
+                  disabled={!history.undoLabel || history.busy || treeLoading}
+                  title={history.undoLabel ? t("tree.undoTitle", { action: history.undoLabel }) : t("tree.nothingToUndo")}
+                >
+                  <span aria-hidden="true">↶</span> {t("tree.undo")}
+                </button>
+                <button
+                  className="layout-reset-button"
+                  type="button"
+                  onClick={() => void runHistory("redo")}
+                  disabled={!history.redoLabel || history.busy || treeLoading}
+                  title={history.redoLabel ? t("tree.redoTitle", { action: history.redoLabel }) : t("tree.nothingToRedo")}
+                >
+                  {t("tree.redo")} <span aria-hidden="true">↷</span>
+                </button>
+              </div>
             </div>
           )}
         </header>
         {error && <p className="form-error canvas-error" role="alert">{error}</p>}
         <div className="tree-canvas">
+          {selectedTree && (
+            <div className="canvas-add-person">
+              <button
+                className={`canvas-add-person-toggle${addPersonOpen ? " is-open" : ""}`}
+                type="button"
+                aria-expanded={addPersonOpen}
+                aria-controls="canvas-add-person-form"
+                aria-label={t(addPersonOpen ? "tree.hideAddPerson" : "tree.addPerson")}
+                title={t(addPersonOpen ? "tree.hide" : "tree.addPerson")}
+                onClick={() => setAddPersonOpen((open) => !open)}
+              >
+                <span aria-hidden="true">+</span>
+              </button>
+              {addPersonOpen && (
+                <form
+                  id="canvas-add-person-form"
+                  className="related-person-form canvas-add-person-form"
+                  onSubmit={(event) => void handleCreatePerson(event)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Escape") setAddPersonOpen(false);
+                  }}
+                >
+                  <strong>{t("person.addPerson")}</strong>
+                  <input
+                    ref={addPersonFirstNameRef}
+                    aria-label={t("common.firstName")}
+                    placeholder={t("common.firstName")}
+                    autoFocus
+                    value={firstName}
+                    onChange={(event) => setFirstName(event.target.value)}
+                    maxLength={100}
+                    required
+                  />
+                  <input
+                    aria-label={t("common.lastName")}
+                    placeholder={t("common.lastName")}
+                    value={lastName}
+                    onChange={(event) => setLastName(event.target.value)}
+                    maxLength={100}
+                    required
+                  />
+                  <div className="canvas-add-person-years">
+                    <input
+                      aria-label={t("common.birthYear")}
+                      placeholder={t("common.born")}
+                      type="number"
+                      min={1}
+                      max={9999}
+                      step={1}
+                      value={birthYear}
+                      onChange={(event) => setBirthYear(event.target.value)}
+                    />
+                    <input
+                      aria-label={t("common.deathYear")}
+                      placeholder={t("common.died")}
+                      type="number"
+                      min={1}
+                      max={9999}
+                      step={1}
+                      value={deathYear}
+                      onChange={(event) => setDeathYear(event.target.value)}
+                    />
+                  </div>
+                  <div className="related-person-actions">
+                    <button type="button" onClick={() => setAddPersonOpen(false)}>{t("common.close")}</button>
+                    <button type="submit" disabled={saving}>{saving ? t("person.adding") : t("person.addPerson")}</button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
           {!selectedTree ? (
             <div className="canvas-empty">
               <span className="empty-tree-icon" aria-hidden="true">✳</span>
-              <h3>Your family story starts here</h3>
-              <p>Create a tree from the sidebar, then add its first person.</p>
+              <h3>{t("tree.emptyTitle")}</h3>
+              <p>{t("tree.emptyText")}</p>
             </div>
           ) : canvasLoading ? (
-            <div className="canvas-empty"><p>Growing your tree...</p></div>
+            <div className="canvas-empty"><p>{t("tree.loadingTree")}</p></div>
           ) : nodes.length === 0 ? (
             <div className="canvas-empty">
               <span className="empty-tree-icon" aria-hidden="true">✳</span>
-              <h3>A new branch begins</h3>
-              <p>Add a person from the sidebar to start this tree.</p>
+              <h3>{t("tree.newBranchTitle")}</h3>
+              <p>{t("tree.newBranchText")}</p>
             </div>
           ) : (
             <HoveredPersonContext.Provider value={hoveredPersonId}>
@@ -1351,7 +1424,7 @@ export default function TreeView() {
               proOptions={{ hideAttribution: true }}
             >
               {selectedElementsCount > 0 && (
-                <Panel position="top-left" className="selection-action-panel">
+                <Panel position="top-right" className="selection-action-panel">
                   <button
                     className="selection-delete-button"
                     type="button"
@@ -1359,7 +1432,7 @@ export default function TreeView() {
                     onClick={() => void handleDeleteSelection()}
                   >
                     <span className="connection-delete-icon" aria-hidden="true" />
-                    {deletingSelection ? "Deleting..." : `Delete selected (${selectedElementsCount})`}
+                    {deletingSelection ? t("common.deleting") : t("common.deleteSelected", { count: selectedElementsCount })}
                   </button>
                 </Panel>
               )}

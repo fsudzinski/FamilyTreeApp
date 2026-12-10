@@ -14,7 +14,10 @@ import { Link, Navigate } from "react-router-dom";
 import { getFamilyTrees, type FamilyTree } from "../api/familyTrees";
 import { getPeopleInTree, getPersonChildren, type Person } from "../api/persons";
 import { getMatchCandidates, type MatchCandidate } from "../api/treeComparison";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth/AuthContext";
+import LanguageSwitcher from "../components/LanguageSwitcher";
+import i18n from "../i18n";
 import { getErrorMessage as errorMessage } from "../utils/apiError";
 import {
   ConnectionEdgeView,
@@ -54,7 +57,7 @@ function candidateKey(candidate: MatchCandidate) {
 }
 
 function yearText(year: number | null | undefined) {
-  return year ?? "Unknown";
+  return year ?? i18n.t("compare.unknownYear");
 }
 
 const previewNodeTypes = { person: PersonNodeView };
@@ -146,6 +149,7 @@ function buildPreview(
 
 export default function TreeComparison() {
   const { status, refreshUser } = useAuth();
+  const { t } = useTranslation();
   const [trees, setTrees] = useState<FamilyTree[]>([]);
   const [treeAId, setTreeAId] = useState("");
   const [treeBId, setTreeBId] = useState("");
@@ -245,7 +249,7 @@ export default function TreeComparison() {
     lastName: string,
   ) => {
     const familyTreeId = person.familyTreeId ?? treeAId;
-    if (!familyTreeId) throw new Error("Choose a tree first.");
+    if (!familyTreeId) throw new Error(i18n.t("compare.chooseTreeFirst"));
 
     const id = crypto.randomUUID();
     const relatedPerson: Person = {
@@ -470,7 +474,7 @@ export default function TreeComparison() {
       decisions[candidateKey(candidate)]?.accepted === null,
     );
     if (undecided) {
-      setError("Choose accept or reject for every candidate before previewing.");
+      setError(t("compare.decideAll"));
       return;
     }
 
@@ -486,7 +490,7 @@ export default function TreeComparison() {
       return false;
     });
     if (hasOverlappingMatches) {
-      setError("Some accepted matches reuse a person. Switch to individual review and reject the overlapping candidates.");
+      setError(t("compare.overlappingMatches"));
       return;
     }
 
@@ -514,13 +518,13 @@ export default function TreeComparison() {
     }
   }
 
-  if (status === "loading") return <main className="status-page"><p>Checking your session...</p></main>;
+  if (status === "loading") return <main className="status-page"><p>{t("common.checkingSession")}</p></main>;
   if (status === "unauthenticated") return <Navigate to="/login" replace />;
   if (status === "error") {
     return (
       <main className="status-page">
-        <p className="form-error" role="alert">Could not verify your session.</p>
-        <button className="primary-button" type="button" onClick={() => void refreshUser()}>Try again</button>
+        <p className="form-error" role="alert">{t("common.sessionError")}</p>
+        <button className="primary-button" type="button" onClick={() => void refreshUser()}>{t("common.tryAgain")}</button>
       </main>
     );
   }
@@ -533,7 +537,7 @@ export default function TreeComparison() {
   ).length ?? 0;
   const selectedPreviewCount = previewNodes.filter((node) => node.selected).length +
     previewEdges.filter((edge) => edge.selected).length;
-  const treeName = (side: TreeSide) => side === "a" ? treeA?.name ?? "Tree A" : treeB?.name ?? "Tree B";
+  const treeName = (side: TreeSide) => side === "a" ? treeA?.name ?? t("compare.treeA") : treeB?.name ?? t("compare.treeB");
 
   return (
     <main className="tree-comparison-page">
@@ -541,34 +545,35 @@ export default function TreeComparison() {
         <Link className="comparison-brand" to="/trees">
           <span className="brand-mark" aria-hidden="true">F</span>
           <span>
-            <span className="eyebrow">Family archive</span>
-            <strong>Roots &amp; Branches</strong>
+            <span className="eyebrow">{t("common.familyArchive")}</span>
+            <strong>{t("common.appName")}</strong>
           </span>
         </Link>
-        <nav aria-label="Family tree pages">
-          <Link to="/trees">Tree editor</Link>
-          <span aria-current="page">Compare trees</span>
+        <nav aria-label={t("common.pagesNav")}>
+          <LanguageSwitcher />
+          <Link to="/trees">{t("common.treeEditor")}</Link>
+          <span aria-current="page">{t("common.compareTrees")}</span>
         </nav>
       </header>
 
       <section className="comparison-setup" aria-labelledby="comparison-title">
         <div>
-          <p className="eyebrow">Family archive</p>
-          <h1 id="comparison-title">Compare family trees</h1>
+          <p className="eyebrow">{t("common.familyArchive")}</p>
+          <h1 id="comparison-title">{t("compare.title")}</h1>
         </div>
         <div className="comparison-tree-selectors">
           <label>
-            <span>Tree A</span>
+            <span>{t("compare.treeA")}</span>
             <select value={treeAId} onChange={(event) => { setTreeAId(event.target.value); resetReview(); }} disabled={treesLoading}>
-              <option value="">Choose a tree</option>
+              <option value="">{t("compare.chooseTree")}</option>
               {trees.map((tree) => <option key={tree.id} value={tree.id}>{tree.name}</option>)}
             </select>
           </label>
           <span className="comparison-versus" aria-hidden="true">&amp;</span>
           <label>
-            <span>Tree B</span>
+            <span>{t("compare.treeB")}</span>
             <select value={treeBId} onChange={(event) => { setTreeBId(event.target.value); resetReview(); }} disabled={treesLoading}>
-              <option value="">Choose a tree</option>
+              <option value="">{t("compare.chooseTree")}</option>
               {trees.map((tree) => <option key={tree.id} value={tree.id}>{tree.name}</option>)}
             </select>
           </label>
@@ -578,11 +583,11 @@ export default function TreeComparison() {
             onClick={() => void compareTrees()}
             disabled={treesLoading || comparing || !treeAId || !treeBId || treeAId === treeBId}
           >
-            {comparing ? "Comparing..." : "Compare"}
+            {comparing ? t("compare.comparing") : t("compare.compare")}
           </button>
         </div>
-        {treeAId && treeAId === treeBId && <p className="comparison-inline-error" role="alert">Choose two different trees.</p>}
-        {trees.length < 2 && !treesLoading && <p className="comparison-muted">Create another tree to compare.</p>}
+        {treeAId && treeAId === treeBId && <p className="comparison-inline-error" role="alert">{t("compare.differentTrees")}</p>}
+        {trees.length < 2 && !treesLoading && <p className="comparison-muted">{t("compare.needAnotherTree")}</p>}
       </section>
 
       {error && <p className="comparison-error" role="alert">{error}</p>}
@@ -591,34 +596,34 @@ export default function TreeComparison() {
         <section className="comparison-review" aria-labelledby="review-title">
           <div className="comparison-section-heading">
             <div>
-              <p className="eyebrow">Review</p>
-              <h2 id="review-title">{candidates.length} match {candidates.length === 1 ? "candidate" : "candidates"}</h2>
+              <p className="eyebrow">{t("compare.reviewEyebrow")}</p>
+              <h2 id="review-title">{t("compare.candidates", { count: candidates.length })}</h2>
             </div>
           </div>
 
           {candidates.length === 0 ? (
-            <p className="comparison-muted">No possible matches were found. The preview will show both trees without merged people.</p>
+            <p className="comparison-muted">{t("compare.noMatches")}</p>
           ) : (
             <>
               <div className="comparison-review-modes">
                 <label className="comparison-preferred-source">
-                  <span>Preferred details for bulk acceptance</span>
+                  <span>{t("compare.preferredDetails")}</span>
                   <select value={preferredSide} onChange={(event) => changePreferredSide(event.target.value as TreeSide)}>
                     <option value="a">{treeName("a")}</option>
                     <option value="b">{treeName("b")}</option>
                   </select>
                 </label>
                 <button className="comparison-secondary-button" type="button" onClick={selectBulkReview}>
-                  Accept all {candidates.length} matches
+                  {t("compare.acceptAll", { count: candidates.length })}
                 </button>
                 <button className="comparison-secondary-button" type="button" onClick={selectManualReview}>
-                  Review individually
+                  {t("compare.reviewIndividually")}
                 </button>
               </div>
 
               {reviewMode === "bulk" && (
                 <p className="comparison-mode-note">
-                  All candidates are selected. Person details use {treeName(preferredSide)} where values differ.
+                  {t("compare.bulkNote", { tree: treeName(preferredSide) })}
                 </p>
               )}
 
@@ -646,10 +651,10 @@ export default function TreeComparison() {
 
                         <div className="comparison-field-choices">
                             {sameBirthYear ? (
-                              <p><strong>Birth year</strong><span>{yearText(candidate.personA.birthYear)}</span></p>
+                              <p><strong>{t("common.birthYear")}</strong><span>{yearText(candidate.personA.birthYear)}</span></p>
                             ) : (
                               <fieldset>
-                                <legend>Birth year</legend>
+                                <legend>{t("common.birthYear")}</legend>
                                 {(["a", "b"] as const).map((side) => (
                                   <label key={side}>
                                     <input
@@ -664,10 +669,10 @@ export default function TreeComparison() {
                               </fieldset>
                             )}
                             {sameDeathYear ? (
-                              <p><strong>Death year</strong><span>{yearText(candidate.personA.deathYear)}</span></p>
+                              <p><strong>{t("common.deathYear")}</strong><span>{yearText(candidate.personA.deathYear)}</span></p>
                             ) : (
                               <fieldset>
-                                <legend>Death year</legend>
+                                <legend>{t("common.deathYear")}</legend>
                                 {(["a", "b"] as const).map((side) => (
                                   <label key={side}>
                                     <input
@@ -682,20 +687,20 @@ export default function TreeComparison() {
                               </fieldset>
                             )}
                         </div>
-                        <div className="comparison-choice-buttons" aria-label="Match decision">
+                        <div className="comparison-choice-buttons" aria-label={t("compare.decision")}>
                           <button
                             className={decision.accepted === true ? "is-accepted" : ""}
                             type="button"
                             aria-pressed={decision.accepted === true}
                             disabled={!canAccept}
                             onClick={() => updateDecision(key, { accepted: true })}
-                          >Accept</button>
+                          >{t("compare.accept")}</button>
                           <button
                             className={decision.accepted === false ? "is-rejected" : ""}
                             type="button"
                             aria-pressed={decision.accepted === false}
                             onClick={() => updateDecision(key, { accepted: false })}
-                          >Reject</button>
+                          >{t("compare.reject")}</button>
                         </div>
                       </article>
                     );
@@ -712,9 +717,9 @@ export default function TreeComparison() {
               onClick={() => void showPreview()}
               disabled={previewing || (candidates.length > 0 && (reviewMode === null || !allDecisionsMade))}
             >
-              {previewing ? "Building preview..." : "Preview tree"}
+              {previewing ? t("compare.buildingPreview") : t("compare.previewTree")}
             </button>
-            <span>Preview only. No tree will be changed or saved.</span>
+            <span>{t("compare.previewOnlyNote")}</span>
           </div>
         </section>
       )}
@@ -723,19 +728,19 @@ export default function TreeComparison() {
         <section className="comparison-preview" aria-labelledby="preview-title">
           <div className="comparison-section-heading">
             <div>
-              <p className="eyebrow">Preview only</p>
+              <p className="eyebrow">{t("compare.previewEyebrow")}</p>
               <h2 id="preview-title">{treeA?.name} + {treeB?.name}</h2>
             </div>
-            <div className="comparison-legend" aria-label="Person origins">
+            <div className="comparison-legend" aria-label={t("compare.origins")}>
               <span><i className="legend-swatch legend-tree-a" />{treeA?.name}</span>
               <span><i className="legend-swatch legend-tree-b" />{treeB?.name}</span>
-              <span><i className="legend-swatch legend-merged" />Matched</span>
+              <span><i className="legend-swatch legend-merged" />{t("compare.matched")}</span>
               <button
                 className="layout-reset-button"
                 type="button"
                 onClick={handleToggleConnectionStyle}
               >
-                {connectionStyle === "straight" ? "Curved lines" : "Straight lines"}
+                {t(connectionStyle === "straight" ? "common.curvedLines" : "common.straightLines")}
               </button>
               <button
                 className="layout-reset-button"
@@ -743,12 +748,12 @@ export default function TreeComparison() {
                 onClick={handleResetPreviewLayout}
                 disabled={previewNodes.length === 0}
               >
-                Reset layout
+                {t("common.resetLayout")}
               </button>
             </div>
           </div>
           {previewNodes.length === 0 ? (
-            <p className="comparison-muted">Both trees are empty.</p>
+            <p className="comparison-muted">{t("compare.bothEmpty")}</p>
           ) : (
             <div className="comparison-preview-canvas">
               <ReactFlow<PersonTreeNode, FamilyTreeEdge>
@@ -775,7 +780,7 @@ export default function TreeComparison() {
                       onClick={handleDeletePreviewSelection}
                     >
                       <span className="connection-delete-icon" aria-hidden="true" />
-                      Delete selected ({selectedPreviewCount})
+                      {t("common.deleteSelected", { count: selectedPreviewCount })}
                     </button>
                   </Panel>
                 )}
@@ -784,7 +789,7 @@ export default function TreeComparison() {
               </ReactFlow>
             </div>
           )}
-          <p className="comparison-preview-count">{acceptedCount} matched · {previewNodes.length} people · {previewEdges.length} connections</p>
+          <p className="comparison-preview-count">{t("compare.statMatched", { count: acceptedCount })} · {t("compare.statPeople", { count: previewNodes.length })} · {t("compare.statConnections", { count: previewEdges.length })}</p>
         </section>
       )}
     </main>

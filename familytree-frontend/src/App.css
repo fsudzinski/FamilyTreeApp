@@ -200,6 +200,7 @@
 }
 
 .auth-panel {
+  position: relative;
   width: min(100%, 440px);
   padding: clamp(28px, 7vw, 48px);
   border: 1px solid rgb(99 120 91 / 20%);
@@ -481,7 +482,9 @@
   border-right: 1px solid #d3d8ca;
   background: #fbfaf5;
   box-shadow: 8px 0 24px rgb(43 58 45 / 4%);
-  overflow: hidden;
+  /* Scroll the whole sidebar when it doesn't fit, instead of squeezing the tree list to nothing. */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .sidebar-brand {
@@ -519,6 +522,7 @@
   border-top: 1px solid #e1e3d8;
 }
 
+/* Takes all the height the sidebar has left; the tree list inside grows into it and scrolls. */
 .tree-list-section {
   display: flex;
   min-height: 0;
@@ -553,7 +557,12 @@
 
 .sidebar-tree-list {
   display: grid;
-  min-height: 0;
+  /*
+   * As tall as its trees, up to all the space left above the "Create a tree" form; beyond that
+   * it scrolls. It never shrinks below a few rows (--tree-list-min-rows, set from the page), so
+   * in a very short window the whole sidebar scrolls instead of the list disappearing.
+   */
+  min-height: max(0px, calc(var(--tree-list-min-rows, 0) * 2.85rem - 0.25rem));
   flex: 0 1 auto;
   align-content: start;
   gap: 4px;
@@ -805,10 +814,31 @@
   overflow-wrap: anywhere;
 }
 
+.canvas-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.canvas-title-separator {
+  position: relative;
+  /* The "|" glyph reaches below the baseline; lift it so its bottom lines up with the name's. */
+  top: -0.16em;
+  color: #a7b6a3;
+  font-size: 1.2rem;
+}
+
 .canvas-person-count {
   flex: 0 0 auto;
   color: #68766a;
   font-size: 0.82rem;
+}
+
+.canvas-title-row .canvas-person-count {
+  position: relative;
+  /* Lift by the descender depth, so the bottom of "people" lines up with the bottom of the name. */
+  top: -0.23em;
 }
 
 .canvas-header-actions {
@@ -851,6 +881,13 @@
 
 .visibility-public::before {
   background: #3f8a5a;
+}
+
+.canvas-header-divider {
+  align-self: stretch;
+  width: 1px;
+  margin: 4px 0;
+  background: #c9d2c4;
 }
 
 .history-buttons {
@@ -941,6 +978,65 @@
 .react-flow__nodesselection-rect {
   border: 1px dashed #2d747a;
   background: rgb(54 123 131 / 5%);
+}
+
+/* Add-person button in the top left corner of the canvas, with its popup underneath. */
+.canvas-add-person {
+  position: absolute;
+  z-index: 10;
+  top: 14px;
+  left: 14px;
+}
+
+.canvas-add-person-toggle {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: #315844;
+  box-shadow: 0 4px 12px rgb(39 55 42 / 28%);
+  font-size: 1.7rem;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 120ms ease;
+}
+
+.canvas-add-person-toggle:hover {
+  background: #264736;
+}
+
+.canvas-add-person-toggle:focus-visible {
+  outline: 3px solid rgb(49 88 68 / 35%);
+  outline-offset: 2px;
+}
+
+.canvas-add-person-toggle span {
+  display: block;
+  margin-top: -2px;
+  transition: transform 150ms ease;
+}
+
+/* When open, the + turns into a × to show that clicking hides the popup. */
+.canvas-add-person-toggle.is-open span {
+  transform: rotate(45deg);
+}
+
+.related-person-form.canvas-add-person-form {
+  top: calc(100% + 10px);
+  left: 0;
+  width: 210px;
+  transform: none;
+}
+
+.canvas-add-person-years {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
 }
 
 .selection-action-panel {
@@ -1362,4 +1458,56 @@
   .person-node {
     width: 148px;
   }
+}
+
+/* EN | PL segmented toggle */
+.language-switcher {
+  display: inline-flex;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid #a7b6a3;
+  border-radius: 4px;
+  background: #fbfaf5;
+}
+
+.language-switcher button {
+  min-width: 34px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 0;
+  color: #315844;
+  background: transparent;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.language-switcher button + button {
+  border-left: 1px solid #a7b6a3;
+}
+
+.language-switcher button:hover {
+  background: #eaf0e5;
+}
+
+.language-switcher button[aria-pressed="true"] {
+  color: #fff;
+  background: #315844;
+}
+
+.tree-sidebar-nav .language-switcher {
+  margin-left: auto;
+  align-self: center;
+}
+
+.comparison-header nav .language-switcher {
+  margin-right: 8px;
+}
+
+.auth-language-switcher {
+  position: absolute;
+  top: 14px;
+  right: 14px;
 }

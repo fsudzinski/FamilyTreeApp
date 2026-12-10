@@ -2,6 +2,8 @@ import { useState } from "react";
 import { register } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
 import { Link, Navigate, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+import LanguageSwitcher from "../components/LanguageSwitcher";
 import { getErrorMessage } from "../utils/apiError";
 
 type Form = {
@@ -18,6 +20,7 @@ export default function Register() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { status, refreshUser } = useAuth();
 
@@ -40,14 +43,14 @@ export default function Register() {
       navigate("/trees");
 
     } catch (err) {
-      setError(getErrorMessage(err, "Registration failed."));
+      setError(getErrorMessage(err, t("auth.registerFailed")));
     } finally {
       setLoading(false);
     }
   };
 
   if (status === "loading") {
-    return <main className="status-page"><p>Checking your session...</p></main>;
+    return <main className="status-page"><p>{t("common.checkingSession")}</p></main>;
   }
 
   if (status === "authenticated") {
@@ -57,13 +60,14 @@ export default function Register() {
   return (
     <main className="auth-page">
       <section className="auth-panel">
-        <p className="eyebrow">Family tree</p>
-        <h1>Start your family tree</h1>
-        <p className="page-intro">Create an account to begin gathering your family history.</p>
+        <LanguageSwitcher className="auth-language-switcher" />
+        <p className="eyebrow">{t("auth.eyebrow")}</p>
+        <h1>{t("auth.registerTitle")}</h1>
+        <p className="page-intro">{t("auth.registerIntro")}</p>
 
         <form className="form-stack" onSubmit={handleSubmit}>
           <div className="field">
-            <label htmlFor="register-email">Email</label>
+            <label htmlFor="register-email">{t("auth.email")}</label>
             <input
               id="register-email"
               type="email"
@@ -75,7 +79,7 @@ export default function Register() {
             />
           </div>
           <div className="field">
-            <label htmlFor="register-password">Password</label>
+            <label htmlFor="register-password">{t("auth.password")}</label>
             <input
               id="register-password"
               type="password"
@@ -92,12 +96,12 @@ export default function Register() {
           {error && <p className="form-error" role="alert">{error}</p>}
 
           <button className="primary-button" type="submit" disabled={loading}>
-            {loading ? "Creating account..." : "Create account"}
+            {loading ? t("auth.creatingAccount") : t("auth.createAccount")}
           </button>
         </form>
 
         <p className="auth-switch">
-          Already have an account? <Link to="/login">Sign in</Link>
+          {t("auth.haveAccount")} <Link to="/login">{t("auth.signInLink")}</Link>
         </p>
       </section>
     </main>

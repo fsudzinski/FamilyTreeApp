@@ -4,23 +4,38 @@
   margin-top: -12px;
 }
 
-.tree-sidebar-nav a,
-.comparison-header nav a,
-.comparison-header nav span {
+.tree-sidebar-nav a {
   padding: 8px 10px;
   border-radius: 4px;
   color: #315844;
   font-size: 0.8rem;
   font-weight: 700;
   text-decoration: none;
-}
-
-.tree-sidebar-nav a {
   border: 1px solid #d3d9cd;
   background: #f5f6ef;
 }
 
-.tree-sidebar-nav a:hover,
+.tree-sidebar-nav a:hover {
+  background: #eaf0e5;
+}
+
+/* Same look as the tree page toolbar buttons (.layout-reset-button). */
+.comparison-header nav a,
+.comparison-header nav span {
+  display: inline-flex;
+  min-height: 38px;
+  box-sizing: border-box;
+  align-items: center;
+  padding: 8px 12px;
+  border: 1px solid #a7b6a3;
+  border-radius: 4px;
+  color: #315844;
+  background: #fbfaf5;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
 .comparison-header nav a:hover {
   background: #eaf0e5;
 }
@@ -75,10 +90,13 @@
   font-size: 0.62rem;
 }
 
+/* Same as the trees page sidebar title (.sidebar-brand h1). */
 .comparison-brand strong {
+  color: #293a31;
   font-family: Georgia, "Times New Roman", serif;
-  font-size: 1.15rem;
-  font-weight: 600;
+  font-size: 1.28rem;
+  font-weight: 500;
+  line-height: 1.15;
 }
 
 .comparison-header nav {
@@ -147,7 +165,7 @@
 
 .comparison-versus {
   align-self: end;
-  padding: 0 0 12px;
+  padding: 0 0 6px;
   color: #815b43;
   font-family: Georgia, "Times New Roman", serif;
   font-size: 1.2rem;
