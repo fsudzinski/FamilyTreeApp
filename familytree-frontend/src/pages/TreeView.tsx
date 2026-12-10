@@ -975,6 +975,22 @@ export default function TreeView() {
     }
   }
 
+  async function handleToggleVisibility(tree: FamilyTree) {
+    const visibility = tree.visibility === 1 ? 0 : 1;
+    setTreeActionId(tree.id);
+    setError(null);
+    try {
+      await updateFamilyTree(tree.id, tree.name, visibility);
+      setTrees((current) => current.map((item) =>
+        item.id === tree.id ? { ...item, visibility } : item,
+      ));
+    } catch (requestError) {
+      setError(errorMessage(requestError));
+    } finally {
+      setTreeActionId(null);
+    }
+  }
+
   async function handleDeleteTree(tree: FamilyTree) {
     if (!window.confirm(`Delete "${tree.name}" and all its people and relationships? This cannot be undone.`)) {
       return;
@@ -1246,6 +1262,16 @@ export default function TreeView() {
           </div>
           {selectedTree && (
             <div className="canvas-header-actions">
+              <button
+                className={`layout-reset-button visibility-toggle visibility-${selectedTree.visibility === 1 ? "public" : "private"}`}
+                type="button"
+                onClick={() => void handleToggleVisibility(selectedTree)}
+                disabled={treeActionId === selectedTree.id}
+                aria-pressed={selectedTree.visibility === 1}
+                title={selectedTree.visibility === 1 ? "Public tree. Click to make it private." : "Private tree. Click to make it public."}
+              >
+                {selectedTree.visibility === 1 ? "Public" : "Private"}
+              </button>
               <span className="canvas-person-count">{nodes.length} people</span>
               <div className="history-buttons" role="group" aria-label="History">
                 <button
