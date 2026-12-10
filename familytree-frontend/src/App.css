@@ -1246,6 +1246,32 @@
   font-weight: 600;
 }
 
+.person-birth-surname {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  color: #6b7a6f;
+  background: transparent;
+  font-size: 0.72rem;
+  font-style: italic;
+  line-height: 1.3;
+  cursor: default;
+  overflow-wrap: anywhere;
+}
+
+.person-birth-surname:hover {
+  text-decoration: underline;
+  text-decoration-color: #b9c6b3;
+  text-underline-offset: 2px;
+}
+
+.person-birth-surname.is-empty {
+  color: #9aa69b;
+  font-style: normal;
+  cursor: pointer;
+}
+
 .person-year-fields {
   display: flex;
   min-height: 18px;
@@ -1729,4 +1755,11 @@
 .tree-sidebar > .sidebar-section:first-child {
   padding-top: 0;
   border-top: 0;
+}
+
+/* "* required" under person forms whose placeholders mark mandatory fields with an asterisk. */
+.form-required-note {
+  color: #7d897f;
+  font-size: 0.7rem;
+  text-align: left;
 }

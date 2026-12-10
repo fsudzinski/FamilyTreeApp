@@ -7,5 +7,6 @@ public class PersonDto
     public string LastName { get; set; } = string.Empty;
     public int? BirthYear { get; set; }
     public int? DeathYear { get; set; }
+    public string? BirthSurname { get; set; }
     public Guid FamilyTreeId { get; set; }
 }

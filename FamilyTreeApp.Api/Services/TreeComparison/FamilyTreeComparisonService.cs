@@ -39,6 +39,7 @@ public class FamilyTreeComparisonService(AppDbContext dbContext, IUserContext us
                 LastName = p.LastName,
                 BirthYear = p.BirthYear,
                 DeathYear = p.DeathYear,
+                BirthSurname = p.BirthSurname,
                 FamilyTreeId = p.FamilyTreeId
             })
             .ToListAsync();
@@ -66,6 +67,7 @@ public class FamilyTreeComparisonService(AppDbContext dbContext, IUserContext us
         public List<RelationshipDto> Relationships { get; init; } = [];
         public Dictionary<Guid, PersonDto> PersonsById { get; init; } = [];
         public Dictionary<(string FirstName, string LastName), List<PersonDto>> PersonsByName { get; init; } = [];
+        public Dictionary<string, List<PersonDto>> PersonsByFirstName { get; init; } = [];
         public Dictionary<(string FirstName, string LastName, int? BirthYear), List<PersonDto>> PersonsByNameAndBirthYear { get; init; } = [];
         public Dictionary<Guid, HashSet<Guid>> ParentsByChild { get; init; } = [];
         public Dictionary<Guid, HashSet<Guid>> ChildrenByParent { get; init; } = [];
@@ -84,6 +86,10 @@ public class FamilyTreeComparisonService(AppDbContext dbContext, IUserContext us
 
             PersonsByName = persons
                 .GroupBy(p => (p.FirstName, p.LastName))
+                .ToDictionary(g => g.Key, g => g.ToList()),
+
+            PersonsByFirstName = persons
+                .GroupBy(p => p.FirstName)
                 .ToDictionary(g => g.Key, g => g.ToList()),
 
             PersonsByNameAndBirthYear = persons
@@ -114,14 +120,12 @@ public class FamilyTreeComparisonService(AppDbContext dbContext, IUserContext us
 
         foreach (var personA in graphA.Persons)
         {
-            var nameKey = (personA.FirstName, personA.LastName);
-
-            // match by name
-            if (!graphB.PersonsByName.TryGetValue(nameKey, out var personsB))
+            // match by name: same first name and a shared surname (current or at birth)
+            if (!graphB.PersonsByFirstName.TryGetValue(personA.FirstName, out var personsB))
                 continue;
             
             // check if parents match
-            foreach (var personB in personsB)
+            foreach (var personB in personsB.Where(personB => SurnamesOverlap(personA, personB)))
             {
                 var parentsA = graphA.ParentsByChild.GetValueOrDefault(personA.Id) ?? [];
                 var parentsB = graphB.ParentsByChild.GetValueOrDefault(personB.Id) ?? [];
@@ -146,7 +150,7 @@ public class FamilyTreeComparisonService(AppDbContext dbContext, IUserContext us
                         {
                             var parentB = graphB.PersonsById[parentBId];
 
-                            if (parentA.FirstName == parentB.FirstName && parentA.LastName == parentB.LastName) parent_matches += 1;
+                            if (parentA.FirstName == parentB.FirstName && SurnamesOverlap(parentA, parentB)) parent_matches += 1;
                         }
                     }
                     
@@ -164,5 +168,19 @@ public class FamilyTreeComparisonService(AppDbContext dbContext, IUserContext us
         }
 
         return candidates;
+    }
+
+    /// <summary>
+    /// True when the two people share a surname, counting the birth surname too, so that
+    /// "Maria Kowalska (born Nowak)" in one tree matches "Maria Nowak" in another.
+    /// </summary>
+    public static bool SurnamesOverlap(PersonDto a, PersonDto b)
+    {
+        static IEnumerable<string> Surnames(PersonDto person) =>
+            string.IsNullOrWhiteSpace(person.BirthSurname)
+                ? [person.LastName]
+                : [person.LastName, person.BirthSurname];
+
+        return Surnames(a).Intersect(Surnames(b)).Any();
     }
 }

@@ -43,8 +43,9 @@ import i18n from "../i18n";
 import { getErrorMessage as errorMessage } from "../utils/apiError";
 
 type NameField = "firstName" | "lastName";
+type OptionalNameField = "birthSurname";
 type YearField = "birthYear" | "deathYear";
-export type PersonField = NameField | YearField;
+export type PersonField = NameField | OptionalNameField | YearField;
 export type RelationshipSide = "parent" | "child";
 export type PersonNodeData = {
   person: Person;
@@ -261,6 +262,9 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
   const [adding, setAdding] = useState(false);
   const savingRef = useRef(false);
 
+  // Empty details (years, birth surname) are only offered on the selected card, so other cards stay compact.
+  const showEmptyDetails = selected && !hasMultipleSelectedElements;
+
   function startEditing(field: PersonField) {
     setDraft(String(data.person[field] ?? ""));
     setEditingField(field);
@@ -271,7 +275,8 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
     const field = editingField;
     const value = draft.trim();
     const isYearField = field === "birthYear" || field === "deathYear";
-    if (!value && !isYearField) {
+    // Years and the birth surname may be cleared; first and last name may not.
+    if (!value && !isYearField && field !== "birthSurname") {
       setEditingField(null);
       return;
     }
@@ -286,6 +291,61 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
     } finally {
       savingRef.current = false;
     }
+  }
+
+  function renderBirthSurname() {
+    const birthSurname = data.person.birthSurname;
+    if (editingField === "birthSurname") {
+      return (
+        <input
+          className="person-inline-input person-birth-surname-input nodrag"
+          aria-label={t("person.editBirthSurname")}
+          placeholder={t("common.birthSurname")}
+          autoFocus
+          maxLength={100}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={() => void commitEdit()}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              void commitEdit();
+            }
+            if (event.key === "Escape") setEditingField(null);
+          }}
+        />
+      );
+    }
+    if (!birthSurname && !showEmptyDetails) return null;
+
+    return (
+      <button
+        className={`person-birth-surname nodrag${birthSurname ? "" : " is-empty"}`}
+        type="button"
+        title={t("person.birthSurnameHint")}
+        aria-label={birthSurname
+          ? t("person.birthSurnameValue", { name: birthSurname })
+          : t("person.addBirthSurname")}
+        onDoubleClick={(event) => {
+          event.stopPropagation();
+          startEditing("birthSurname");
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.stopPropagation();
+            startEditing("birthSurname");
+          }
+        }}
+        onClick={(event) => {
+          // The empty placeholder is a plain "add" button: one click opens it.
+          if (birthSurname) return;
+          event.stopPropagation();
+          startEditing("birthSurname");
+        }}
+      >
+        {birthSurname ? t("person.bornAs", { name: birthSurname }) : t("person.addBirthSurname")}
+      </button>
+    );
   }
 
   function renderName(field: NameField) {
@@ -328,6 +388,11 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
         {data.person[field]}
       </button>
     );
+  }
+
+  /** A year is shown when known, while being edited, or (as a "Born"/"Died" placeholder) on the selected card. */
+  function isYearShown(field: YearField) {
+    return (data.person[field] ?? null) !== null || editingField === field || showEmptyDetails;
   }
 
   function renderYear(field: YearField) {
@@ -439,11 +504,14 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
       )}
       {renderName("firstName")}
       {renderName("lastName")}
-      <div className="person-year-fields">
-        {renderYear("birthYear")}
-        <span aria-hidden="true">–</span>
-        {renderYear("deathYear")}
-      </div>
+      {renderBirthSurname()}
+      {(isYearShown("birthYear") || isYearShown("deathYear")) && (
+        <div className="person-year-fields">
+          {isYearShown("birthYear") && renderYear("birthYear")}
+          <span aria-hidden="true">–</span>
+          {isYearShown("deathYear") && renderYear("deathYear")}
+        </div>
+      )}
       {!hasMultipleSelectedElements && (
         <button
           className="person-add-button person-add-child nodrag nopan"
@@ -464,7 +532,7 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
           <strong>{t(addingSide === "parent" ? "person.addParentTitle" : "person.addChildTitle")}</strong>
           <input
             aria-label={t("common.firstName")}
-            placeholder={t("common.firstName")}
+            placeholder={`${t("common.firstName")} *`}
             autoFocus
             value={relatedFirstName}
             onChange={(event) => setRelatedFirstName(event.target.value)}
@@ -473,12 +541,13 @@ export function PersonNodeView({ data, selected }: NodeProps<PersonTreeNode>) {
           />
           <input
             aria-label={t("common.lastName")}
-            placeholder={t("common.lastName")}
+            placeholder={`${t("common.lastName")} *`}
             value={relatedLastName}
             onChange={(event) => setRelatedLastName(event.target.value)}
             maxLength={100}
             required
           />
+          <span className="form-required-note">{t("common.requiredNote")}</span>
           <div className="related-person-actions">
             <button type="button" onClick={() => setAddingSide(null)}>{t("common.cancel")}</button>
             <button type="submit" disabled={adding}>
@@ -527,6 +596,7 @@ export default function TreeView() {
   const [lastName, setLastName] = useState("");
   const [birthYear, setBirthYear] = useState("");
   const [deathYear, setDeathYear] = useState("");
+  const [birthSurname, setBirthSurname] = useState("");
   const [addPersonOpen, setAddPersonOpen] = useState(false);
   const addPersonFirstNameRef = useRef<HTMLInputElement>(null);
   const [treesLoading, setTreesLoading] = useState(true);
@@ -620,6 +690,7 @@ export default function TreeView() {
           lastName: person.lastName,
           birthYear: person.birthYear,
           deathYear: person.deathYear,
+          birthSurname: person.birthSurname ?? null,
           familyTreeId: treeId,
         });
         idAliasesRef.current.set(person.id, restored.id);
@@ -673,6 +744,7 @@ export default function TreeView() {
       lastName: person.lastName,
       birthYear: person.birthYear,
       deathYear: person.deathYear,
+      birthSurname: person.birthSurname ?? null,
     });
     setNodes((currentNodes) => currentNodes.map((node) =>
       node.id === personId
@@ -742,8 +814,11 @@ export default function TreeView() {
       ? { ...person, birthYear: value ? Number(value) : null }
       : field === "deathYear"
         ? { ...person, deathYear: value ? Number(value) : null }
-        : { ...person, [field]: value };
+        : field === "birthSurname"
+          ? { ...person, birthSurname: value || null }
+          : { ...person, [field]: value };
     const unchanged = updatedPerson.firstName === person.firstName &&
+      (updatedPerson.birthSurname ?? null) === (person.birthSurname ?? null) &&
       updatedPerson.lastName === person.lastName &&
       updatedPerson.birthYear === person.birthYear &&
       updatedPerson.deathYear === person.deathYear;
@@ -1041,11 +1116,13 @@ export default function TreeView() {
         familyTreeId: selectedTreeId,
         birthYear: birthYear ? Number(birthYear) : null,
         deathYear: deathYear ? Number(deathYear) : null,
+        birthSurname: birthSurname.trim() || null,
       });
       recordAddedPeople(t("history.add", { name: fullName(created) }), selectedTreeId, [created.id]);
       // The popup stays open: clear it and get it ready for the next person.
       setFirstName("");
       setLastName("");
+      setBirthSurname("");
       setBirthYear("");
       setDeathYear("");
       addPersonFirstNameRef.current?.focus();
@@ -1335,7 +1412,7 @@ export default function TreeView() {
                     <input
                       ref={addPersonFirstNameRef}
                       aria-label={t("common.firstName")}
-                      placeholder={t("common.firstName")}
+                      placeholder={`${t("common.firstName")} *`}
                       autoFocus
                       value={firstName}
                       onChange={(event) => setFirstName(event.target.value)}
@@ -1344,11 +1421,19 @@ export default function TreeView() {
                     />
                     <input
                       aria-label={t("common.lastName")}
-                      placeholder={t("common.lastName")}
+                      placeholder={`${t("common.lastName")} *`}
                       value={lastName}
                       onChange={(event) => setLastName(event.target.value)}
                       maxLength={100}
                       required
+                    />
+                    <input
+                      aria-label={t("common.birthSurname")}
+                      placeholder={t("common.birthSurname")}
+                      title={t("person.birthSurnameHint")}
+                      value={birthSurname}
+                      onChange={(event) => setBirthSurname(event.target.value)}
+                      maxLength={100}
                     />
                     <div className="canvas-add-person-years">
                       <input
@@ -1372,6 +1457,7 @@ export default function TreeView() {
                         onChange={(event) => setDeathYear(event.target.value)}
                       />
                     </div>
+                    <span className="form-required-note">{t("common.requiredNote")}</span>
                     <div className="related-person-actions">
                       <button type="button" onClick={() => setAddPersonOpen(false)}>{t("common.close")}</button>
                       <button type="submit" disabled={saving}>{saving ? t("person.adding") : t("person.addPerson")}</button>

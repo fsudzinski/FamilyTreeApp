@@ -14,4 +14,7 @@ public class UpdatePersonDto
 
     [Range(1, 9999)]
     public int? DeathYear { get; set; }
+
+    [StringLength(100)]
+    public string? BirthSurname { get; set; }
 }

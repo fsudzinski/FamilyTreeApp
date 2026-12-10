@@ -21,6 +21,7 @@ export type MergedTreeRequest = {
     lastName: string;
     birthYear: number | null;
     deathYear: number | null;
+    birthSurname: string | null;
   }[];
   relationships: { parentKey: string; childKey: string }[];
 };

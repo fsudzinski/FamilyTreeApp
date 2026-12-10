@@ -100,6 +100,7 @@ public class FamilyTreesController(AppDbContext dbContext, IUserContext userCont
             LastName = p.LastName.Trim(),
             BirthYear = p.BirthYear,
             DeathYear = p.DeathYear,
+            BirthSurname = Person.NormalizeOptionalName(p.BirthSurname),
             FamilyTreeId = familyTree.Id
         }));
         _dbContext.ParentChildRelationships.AddRange(pairs.Select(p => new ParentChild
@@ -236,6 +237,7 @@ public class FamilyTreesController(AppDbContext dbContext, IUserContext userCont
                 LastName = p.LastName,
                 BirthYear = p.BirthYear,
                 DeathYear = p.DeathYear,
+                BirthSurname = p.BirthSurname,
                 FamilyTreeId = p.FamilyTreeId
             })
             .ToListAsync();

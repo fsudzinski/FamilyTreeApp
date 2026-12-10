@@ -6,6 +6,8 @@ export type Person = {
   lastName: string;
   birthYear: number | null;
   deathYear: number | null;
+  /** Surname at birth, when it differs from the current one. */
+  birthSurname?: string | null;
   familyTreeId?: string;
 };
 
@@ -31,6 +33,7 @@ export async function createPerson(person: {
   familyTreeId: string;
   birthYear?: number | null;
   deathYear?: number | null;
+  birthSurname?: string | null;
 }) {
   const response = await api.post<Person>("/persons", person);
   return response.data;
@@ -43,6 +46,7 @@ export async function updatePerson(
     lastName: string;
     birthYear: number | null;
     deathYear: number | null;
+    birthSurname: string | null;
   },
 ) {
   await api.put(`/persons/${personId}`, person);

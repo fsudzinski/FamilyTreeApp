@@ -34,6 +34,7 @@ public class PersonsController(AppDbContext dbContext, IUserContext userContext)
             LastName = dto.LastName.Trim(),
             BirthYear = dto.BirthYear,
             DeathYear = dto.DeathYear,
+            BirthSurname = Person.NormalizeOptionalName(dto.BirthSurname),
             FamilyTreeId = dto.FamilyTreeId
         };
 
@@ -47,6 +48,7 @@ public class PersonsController(AppDbContext dbContext, IUserContext userContext)
             LastName = person.LastName,
             BirthYear = person.BirthYear,
             DeathYear = person.DeathYear,
+            BirthSurname = person.BirthSurname,
             FamilyTreeId = person.FamilyTreeId
         };
 
@@ -93,6 +95,7 @@ public class PersonsController(AppDbContext dbContext, IUserContext userContext)
             LastName = p.LastName,
             BirthYear = p.BirthYear,
             DeathYear = p.DeathYear,
+            BirthSurname = p.BirthSurname,
             FamilyTreeId = p.FamilyTreeId
         })
         .FirstOrDefaultAsync();
@@ -109,6 +112,8 @@ public class PersonsController(AppDbContext dbContext, IUserContext userContext)
     {
         var userId = _userContext.UserId;
 
+        var birthSurname = Person.NormalizeOptionalName(dto.BirthSurname);
+
         var affectedRows = await _dbContext.Persons
             .Where(p => p.Id == id && p.FamilyTree.OwnerId == userId)
             .ExecuteUpdateAsync(setters => setters
@@ -116,6 +121,7 @@ public class PersonsController(AppDbContext dbContext, IUserContext userContext)
                 .SetProperty(p => p.LastName, dto.LastName.Trim())
                 .SetProperty(p => p.BirthYear, dto.BirthYear)
                 .SetProperty(p => p.DeathYear, dto.DeathYear)
+                .SetProperty(p => p.BirthSurname, birthSurname)
             );
 
         if (affectedRows == 0)
@@ -177,7 +183,8 @@ public class PersonsController(AppDbContext dbContext, IUserContext userContext)
                 FirstName = r.Parent.FirstName,
                 LastName = r.Parent.LastName,
                 BirthYear = r.Parent.BirthYear,
-                DeathYear = r.Parent.DeathYear
+                DeathYear = r.Parent.DeathYear,
+                BirthSurname = r.Parent.BirthSurname
             })
             .ToListAsync();
 
@@ -204,7 +211,8 @@ public class PersonsController(AppDbContext dbContext, IUserContext userContext)
                 FirstName = r.Child.FirstName,
                 LastName = r.Child.LastName,
                 BirthYear = r.Child.BirthYear,
-                DeathYear = r.Child.DeathYear
+                DeathYear = r.Child.DeathYear,
+                BirthSurname = r.Child.BirthSurname
             })
             .ToListAsync();
 

@@ -134,6 +134,9 @@ namespace FamilyTreeApp.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("BirthSurname")
+                        .HasColumnType("text");
+
                     b.Property<int?>("BirthYear")
                         .HasColumnType("integer");
 

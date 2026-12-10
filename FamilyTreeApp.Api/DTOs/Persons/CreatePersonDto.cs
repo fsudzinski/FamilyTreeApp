@@ -17,6 +17,9 @@ public class CreatePersonDto
     [Range(1, 9999)]
     public int? DeathYear { get; set; }
 
+    [StringLength(100)]
+    public string? BirthSurname { get; set; }
+
     [Required]
     public Guid FamilyTreeId { get; set; }
 }

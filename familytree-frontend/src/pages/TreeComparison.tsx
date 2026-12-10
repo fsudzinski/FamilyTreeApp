@@ -40,10 +40,19 @@ import "./TreeComparison.css";
 
 type TreeSide = "a" | "b";
 type ReviewMode = "bulk" | "manual";
+/** Details that can differ between two matched people; when they do, the user picks a tree. */
+type ChoiceField = "lastName" | "birthSurname" | "birthYear" | "deathYear";
+const CHOICE_FIELDS: ChoiceField[] = ["lastName", "birthSurname", "birthYear", "deathYear"];
+const CHOICE_LABELS: Record<ChoiceField, string> = {
+  lastName: "common.lastName",
+  birthSurname: "common.birthSurname",
+  birthYear: "common.birthYear",
+  deathYear: "common.deathYear",
+};
 type CandidateDecision = {
   accepted: boolean | null;
-  birthYearSide: TreeSide | null;
-  deathYearSide: TreeSide | null;
+  /** Which tree each conflicting detail comes from. */
+  sides: Partial<Record<ChoiceField, TreeSide>>;
 };
 type PreviewOrigin = TreeSide | "merged";
 type PreviewGraph = { nodes: PersonTreeNode[]; edges: FamilyTreeEdge[] };
@@ -58,6 +67,61 @@ function candidateKey(candidate: MatchCandidate) {
 
 function yearText(year: number | null | undefined) {
   return year ?? i18n.t("compare.unknownYear");
+}
+
+function fieldValue(person: Person, field: ChoiceField): string | number | null {
+  if (field === "birthSurname") return person.birthSurname || null;
+  return person[field];
+}
+
+function fieldText(person: Person, field: ChoiceField) {
+  const value = fieldValue(person, field);
+  if (field === "birthYear" || field === "deathYear") return yearText(value as number | null);
+  return value ?? i18n.t("compare.notSet");
+}
+
+/**
+ * Whether the user has to pick a tree for this detail. A birth surname known in only one
+ * tree isn't a conflict: the merge simply keeps it.
+ */
+function needsChoice(candidate: MatchCandidate, field: ChoiceField) {
+  const a = fieldValue(candidate.personA, field);
+  const b = fieldValue(candidate.personB, field);
+  if (field === "birthSurname") return a !== null && b !== null && a !== b;
+  return a !== b;
+}
+
+function canAcceptCandidate(candidate: MatchCandidate, decision: CandidateDecision) {
+  return CHOICE_FIELDS.every((field) => !needsChoice(candidate, field) || decision.sides[field] !== undefined);
+}
+
+function undecided(): CandidateDecision {
+  return { accepted: null, sides: {} };
+}
+
+/** "Accept all": every detail comes from the preferred tree where the trees differ. */
+function acceptedFrom(side: TreeSide): CandidateDecision {
+  return { accepted: true, sides: Object.fromEntries(CHOICE_FIELDS.map((field) => [field, side])) };
+}
+
+function mergePerson(candidate: MatchCandidate, decision: CandidateDecision): Person {
+  const { personA, personB } = candidate;
+  const pick = (field: ChoiceField) => {
+    if (needsChoice(candidate, field)) {
+      return fieldValue(decision.sides[field] === "b" ? personB : personA, field);
+    }
+    return fieldValue(personA, field) ?? fieldValue(personB, field);
+  };
+  const lastName = pick("lastName") as string;
+  const birthSurname = pick("birthSurname") as string | null;
+  return {
+    ...personA,
+    lastName,
+    // "Nowak, born Nowak" says nothing; drop a birth surname equal to the current one.
+    birthSurname: birthSurname === lastName ? null : birthSurname,
+    birthYear: pick("birthYear") as number | null,
+    deathYear: pick("deathYear") as number | null,
+  };
 }
 
 const previewNodeTypes = { person: PersonNodeView };
@@ -90,13 +154,7 @@ function buildPreview(
   const people: Person[] = graphA.persons.map((person) => {
     const match = acceptedByA.get(person.id);
     const decision = match ? decisions[candidateKey(match)] : null;
-    const mergedPerson = match && decision
-      ? {
-          ...match.personA,
-          birthYear: decision.birthYearSide === "b" ? match.personB.birthYear : match.personA.birthYear,
-          deathYear: decision.deathYearSide === "b" ? match.personB.deathYear : match.personA.deathYear,
-        }
-      : person;
+    const mergedPerson = match && decision ? mergePerson(match, decision) : person;
     originById.set(person.id, match ? "merged" : "a");
     return mergedPerson;
   });
@@ -226,7 +284,9 @@ export default function TreeComparison() {
       ? { ...person, birthYear: value ? Number(value) : null }
       : field === "deathYear"
         ? { ...person, deathYear: value ? Number(value) : null }
-        : { ...person, [field]: value };
+        : field === "birthSurname"
+          ? { ...person, birthSurname: value || null }
+          : { ...person, [field]: value };
     setPreviewNodes((current) => current.map((node) =>
       node.id === person.id
         ? { ...node, data: { ...node.data, person: updatedPerson } }
@@ -405,11 +465,7 @@ export default function TreeComparison() {
     try {
       const result = await getMatchCandidates(treeAId, treeBId);
       setCandidates(result);
-      setDecisions(Object.fromEntries(result.map((candidate) => [candidateKey(candidate), {
-        accepted: null,
-        birthYearSide: null,
-        deathYearSide: null,
-      }])));
+      setDecisions(Object.fromEntries(result.map((candidate) => [candidateKey(candidate), undecided()])));
       if (result.length === 0) setReviewMode("manual");
     } catch (requestError) {
       setError(errorMessage(requestError));
@@ -421,50 +477,40 @@ export default function TreeComparison() {
   function selectBulkReview() {
     if (!candidates) return;
     setReviewMode("bulk");
-    setDecisions(Object.fromEntries(candidates.map((candidate) => [candidateKey(candidate), {
-      accepted: true,
-      birthYearSide: preferredSide,
-      deathYearSide: preferredSide,
-    }])));
+    setDecisions(Object.fromEntries(candidates.map((candidate) => [candidateKey(candidate), acceptedFrom(preferredSide)])));
     setPreviewReady(false);
   }
 
   function selectManualReview() {
     if (!candidates) return;
     setReviewMode("manual");
-    setDecisions(Object.fromEntries(candidates.map((candidate) => [candidateKey(candidate), {
-      accepted: null,
-      birthYearSide: null,
-      deathYearSide: null,
-    }])));
+    setDecisions(Object.fromEntries(candidates.map((candidate) => [candidateKey(candidate), undecided()])));
     setPreviewReady(false);
   }
 
   function changePreferredSide(side: TreeSide) {
     setPreferredSide(side);
     if (reviewMode === "bulk" && candidates) {
-      setDecisions(Object.fromEntries(candidates.map((candidate) => [candidateKey(candidate), {
-        accepted: true,
-        birthYearSide: side,
-        deathYearSide: side,
-      }])));
+      setDecisions(Object.fromEntries(candidates.map((candidate) => [candidateKey(candidate), acceptedFrom(side)])));
     }
     setPreviewReady(false);
   }
 
-  function updateDecision(key: string, update: Partial<CandidateDecision>) {
+  function updateDecision(key: string, accepted: boolean) {
+    setDecisions((current) => ({ ...current, [key]: { ...(current[key] ?? undecided()), accepted } }));
+    setPreviewReady(false);
+  }
+
+  /** Picking another source for a detail withdraws an earlier "accept", so it gets confirmed again. */
+  function chooseSide(key: string, field: ChoiceField, side: TreeSide) {
     setDecisions((current) => {
-      const previous = current[key];
-      const yearSourceChanged = previous && (
-        (update.birthYearSide !== undefined && update.birthYearSide !== previous.birthYearSide) ||
-        (update.deathYearSide !== undefined && update.deathYearSide !== previous.deathYearSide)
-      );
+      const previous = current[key] ?? undecided();
+      if (previous.sides[field] === side) return current;
       return {
         ...current,
         [key]: {
-          ...previous,
-          ...update,
-          ...(yearSourceChanged && previous.accepted === true ? { accepted: null } : {}),
+          accepted: previous.accepted === true ? null : previous.accepted,
+          sides: { ...previous.sides, [field]: side },
         },
       };
     });
@@ -545,6 +591,7 @@ export default function TreeComparison() {
           lastName: person.lastName,
           birthYear: person.birthYear,
           deathYear: person.deathYear,
+          birthSurname: person.birthSurname || null,
         })),
         relationships,
       });
@@ -676,61 +723,52 @@ export default function TreeComparison() {
                   <div className="comparison-candidate-list">
                     {candidates.map((candidate) => {
                       const key = candidateKey(candidate);
-                      const decision = decisions[key] ?? {
-                        accepted: null,
-                        birthYearSide: null,
-                        deathYearSide: null,
-                      };
-                      const sameBirthYear = candidate.personA.birthYear === candidate.personB.birthYear;
-                      const sameDeathYear = candidate.personA.deathYear === candidate.personB.deathYear;
-                      const canAccept = (sameBirthYear || decision.birthYearSide !== null) &&
-                        (sameDeathYear || decision.deathYearSide !== null);
+                      const decision = decisions[key] ?? undecided();
+                      const canAccept = canAcceptCandidate(candidate, decision);
+                      const merged = mergePerson(candidate, decision);
                       return (
                         <article className="comparison-candidate" key={key}>
                           <div className="comparison-candidate-heading">
                             <div>
-                              <h3>{candidate.personA.firstName} {candidate.personA.lastName}</h3>
+                              <h3>
+                                {candidate.personA.firstName} {candidate.personA.lastName}
+                                {candidate.personA.birthSurname && (
+                                  <span className="comparison-born-as"> {t("person.bornAs", { name: candidate.personA.birthSurname })}</span>
+                                )}
+                              </h3>
                               <p>{treeName("a")} <span aria-hidden="true">↔</span> {treeName("b")}</p>
                             </div>
                           </div>
 
                           <div className="comparison-field-choices">
-                              {sameBirthYear ? (
-                                <p><strong>{t("common.birthYear")}</strong><span>{yearText(candidate.personA.birthYear)}</span></p>
-                              ) : (
-                                <fieldset>
-                                  <legend>{t("common.birthYear")}</legend>
-                                  {(["a", "b"] as const).map((side) => (
-                                    <label key={side}>
-                                      <input
-                                        type="radio"
-                                        name={`${key}-birth`}
-                                        checked={decision.birthYearSide === side}
-                                        onChange={() => updateDecision(key, { birthYearSide: side })}
-                                      />
-                                      {treeName(side)}: {yearText(side === "a" ? candidate.personA.birthYear : candidate.personB.birthYear)}
-                                    </label>
-                                  ))}
-                                </fieldset>
-                              )}
-                              {sameDeathYear ? (
-                                <p><strong>{t("common.deathYear")}</strong><span>{yearText(candidate.personA.deathYear)}</span></p>
-                              ) : (
-                                <fieldset>
-                                  <legend>{t("common.deathYear")}</legend>
-                                  {(["a", "b"] as const).map((side) => (
-                                    <label key={side}>
-                                      <input
-                                        type="radio"
-                                        name={`${key}-death`}
-                                        checked={decision.deathYearSide === side}
-                                        onChange={() => updateDecision(key, { deathYearSide: side })}
-                                      />
-                                      {treeName(side)}: {yearText(side === "a" ? candidate.personA.deathYear : candidate.personB.deathYear)}
-                                    </label>
-                                  ))}
-                                </fieldset>
-                              )}
+                            {CHOICE_FIELDS.map((field) => {
+                              if (needsChoice(candidate, field)) {
+                                return (
+                                  <fieldset key={field}>
+                                    <legend>{t(CHOICE_LABELS[field])}</legend>
+                                    {(["a", "b"] as const).map((side) => (
+                                      <label key={side}>
+                                        <input
+                                          type="radio"
+                                          name={`${key}-${field}`}
+                                          checked={decision.sides[field] === side}
+                                          onChange={() => chooseSide(key, field, side)}
+                                        />
+                                        {treeName(side)}: {fieldText(side === "a" ? candidate.personA : candidate.personB, field)}
+                                      </label>
+                                    ))}
+                                  </fieldset>
+                                );
+                              }
+                              // Names that agree are already in the heading; an unknown birth surname needs no row.
+                              if (field === "lastName" || (field === "birthSurname" && !merged.birthSurname)) return null;
+                              return (
+                                <p key={field}>
+                                  <strong>{t(CHOICE_LABELS[field])}</strong>
+                                  <span>{fieldText(merged, field)}</span>
+                                </p>
+                              );
+                            })}
                           </div>
                           <div className="comparison-choice-buttons" aria-label={t("compare.decision")}>
                             <button
@@ -738,13 +776,13 @@ export default function TreeComparison() {
                               type="button"
                               aria-pressed={decision.accepted === true}
                               disabled={!canAccept}
-                              onClick={() => updateDecision(key, { accepted: true })}
+                              onClick={() => updateDecision(key, true)}
                             >{t("compare.accept")}</button>
                             <button
                               className={decision.accepted === false ? "is-rejected" : ""}
                               type="button"
                               aria-pressed={decision.accepted === false}
-                              onClick={() => updateDecision(key, { accepted: false })}
+                              onClick={() => updateDecision(key, false)}
                             >{t("compare.reject")}</button>
                           </div>
                         </article>
