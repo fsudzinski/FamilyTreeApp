@@ -195,6 +195,70 @@ Keeping a **copy** in sync automatically isn't a good idea. Both copies get edit
 
 ---
 
+## Legal and privacy (GDPR and Polish law)
+
+This section applies to every phase. It's a planning checklist, not legal advice. **Have a Polish data protection lawyer (radca prawny or adwokat) review it before the first public launch.**
+
+### Background
+
+- **GDPR (RODO) applies to the platform.** The household exemption covers a private person keeping their own tree, but not publishing to an open audience (CJEU *Lindqvist*), and never whoever provides the tool (Recital 18). The platform is the **controller** for account data, and very likely for tree content too, because it decides what that data is used for: matching, suggestions, search and public view. Supervisory authority: **UODO**.
+- **Living vs. deceased:**
+  - GDPR only covers living people.
+  - Deceased people are still protected through relatives' personal rights under the Polish Civil Code (art. 23–24, *kult pamięci osoby zmarłej*).
+  - Data about the dead often reveals things about living descendants.
+  - The ~100-year living-person rule matches Polish civil-status records, which are transferred to the state archives after 100 years (births) and 80 years (marriages, deaths).
+- **Living relatives who aren't users** are the main risk. The only realistic legal basis is legitimate interest (art. 6(1)(f)), which needs a written balancing test and strong protections, plus a public privacy policy (art. 14) and a way for anyone to object.
+- **Special categories** (art. 9): religion, ethnicity, health and sexual orientation. They come up naturally in genealogy (parish records, causes of death, partnerships) and are strictly protected for living people.
+- **Images:** under art. 81 of the Polish copyright act (*Prawo autorskie*), publishing a living person's image needs their permission. Copyright in the photo itself is a separate question.
+- **Other rules:**
+  - A **regulamin** (terms of service) is required by the *ustawa o świadczeniu usług drogą elektroniczną*.
+  - **Digital Services Act** basics apply to hosting user content: a way to report content, explanations when content is removed, a contact point.
+  - **Cookies**: auth and language storage are strictly necessary. Analytics would need consent under *Prawo komunikacji elektronicznej*.
+  - The **age of digital consent** in Poland is **16**.
+
+### Checklist by phase
+
+**Before anything is visible to other users (before Phase 4 goes live)**
+- [ ] Privacy policy (in Polish and English) covering users and people in trees who aren't users.
+- [ ] Regulamin, in Polish, including a rule that users may only upload photos and documents they have the rights to, and a licence for the platform to display them.
+- [ ] Living people hidden by default (no death date and born < ~100 years ago). Living minors are always hidden.
+- [ ] A **"Report content about me"** form that works without an account. Covers removal requests, objections and image complaints, with a defined response process.
+- [ ] Data protection impact assessment (DPIA, art. 35). Large-scale matching across users and data about people who aren't users make one very likely required. Check UODO's list.
+- [ ] Records of processing (art. 30), and a written legitimate-interest balancing test for people in trees who aren't users.
+- [ ] Basic DSA content moderation: reporting, explanations for removals, contact point.
+
+**Phase 1: accounts**
+- [ ] Age check at registration (16+).
+- [ ] Account deletion with defined effects on the user's trees, identity, identity links in other people's trees, and pending claims.
+- [ ] "Download my data" (art. 15 and 20). GEDCOM export (Phase 3) covers tree data.
+- [ ] Consent recorded for optional public profile fields.
+
+**Phase 2: richer person data**
+- [ ] No structured fields for religion, ethnicity, health or sexual orientation. Never use free-text notes in matching.
+- [ ] A warning in notes and sources about recording sensitive details of living people.
+- [ ] Photos of living people visible only to the uploader and people they share with, unless the person pictured has agreed. Linked users can hide photos of themselves.
+
+**Phase 3: GEDCOM import**
+- [ ] Imported living people get the same default protections. Show how many living people were imported, with a privacy reminder.
+
+**Phases 5–7: identities, search, suggestions**
+- [ ] Opt out of matching and suggestions (right to object, art. 21), per user and per tree.
+- [ ] Living people who aren't users are never shown in search results or suggestions.
+- [ ] Explain clearly what a claim or identity link reveals, and to whom, before a user confirms it.
+- [ ] The privacy policy describes automatic matching as profiling.
+
+**Phase 9: sharing**
+- [ ] Sharing a tree that contains living people shows what the new viewer or editor will see.
+
+**Before production launch (infrastructure)**
+- [ ] Replace development secrets: JWT key, database password. Send the auth cookie with `Secure` over HTTPS.
+- [ ] Hosting in EU data centres. Data processing agreements with hosting, email and storage providers. Document any transfers outside the EU.
+- [ ] Breach response procedure: notify UODO within 72 hours (art. 33).
+- [ ] Retention periods for deleted accounts, logs, abandoned search trees and the change history.
+- [ ] The change history (Phase 8) must respect deletion: erased personal data can't stay recoverable in the history forever.
+
+---
+
 ## Possibilities (no phase yet)
 
 - **Surname pages**: `/surnames/kowalski` shows how many trees research the name, the earliest dates, a map of places and residences, related surnames, and the users researching it (if they've made that public). Built on the name index from Phase 6, with places from Phase 2.
@@ -211,7 +275,7 @@ Keeping a **copy** in sync automatically isn't a good idea. Both copies get edit
 
 ## Open questions
 
-1. **Living people and consent.** How much can a tree owner record about a living relative who isn't a user, or who is a user but hasn't linked themselves? This needs a written privacy policy before Phase 4 goes public.
+1. **Living people and consent.** How much can a tree owner record about a living relative who isn't a user, or who is a user but hasn't linked themselves? This needs a written privacy policy and a legitimate-interest assessment before Phase 4 goes public (see Legal and privacy).
 2. **Claim disputes.** What happens when two users claim the same tree person, or a linked user disagrees with the owner's data? Options: owner decides, linked user can hide their details, or an appeal.
 3. **Wrong identity links.** Who can unlink a tree person from an identity without a user? Probably that tree's owner, at any time. And should the other linked trees be notified?
 4. **Photos.** Size limits, storage costs, and who may view photos of living people.
