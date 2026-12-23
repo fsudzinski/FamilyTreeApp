@@ -38,7 +38,9 @@ services:
       db:
         condition: service_healthy
     environment:
-      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=${POSTGRES_DB:-familytree};Username=${POSTGRES_USER:-familytree};Password=${POSTGRES_PASSWORD}"
+      # GSS Encryption Mode=Disable: the connection uses a password, and without this Npgsql
+      # first tries Kerberos and logs "Cannot load library libgssapi_krb5.so.2" on startup.
+      ConnectionStrings__DefaultConnection: "Host=db;Port=5432;Database=${POSTGRES_DB:-familytree};Username=${POSTGRES_USER:-familytree};Password=${POSTGRES_PASSWORD};GSS Encryption Mode=Disable"
       Jwt__Key: ${JWT_KEY:?Set JWT_KEY in .env}
       Registration__SetupCode: ${SETUP_CODE:-}
     # Only on localhost: the internet reaches the app through Caddy and HTTPS.

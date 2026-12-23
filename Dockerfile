@@ -24,8 +24,8 @@ FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
 COPY --from=api /app ./
 COPY --from=frontend /src/dist ./wwwroot
-ENV ASPNETCORE_URLS=http://+:8080 \
-    ASPNETCORE_ENVIRONMENT=Production
+# The .NET image already listens on port 8080 (ASPNETCORE_HTTP_PORTS).
+ENV ASPNETCORE_ENVIRONMENT=Production
 # Run as the unprivileged user that the .NET images provide.
 USER $APP_UID
 EXPOSE 8080
