@@ -1,25 +1,47 @@
-﻿using FamilyTreeApp.Api.Dtos.Auth;
+﻿using FamilyTreeApp.Api.Data;
+using FamilyTreeApp.Api.Dtos.Auth;
+using FamilyTreeApp.Api.Dtos.Invites;
 using FamilyTreeApp.Api.Entities;
+using FamilyTreeApp.Api.Services.Auth;
+using FamilyTreeApp.Api.Services.Invites;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.IdentityModel.Tokens;
+using Microsoft.AspNetCore.RateLimiting;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
 
 namespace FamilyTreeApp.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
-public class AuthController(UserManager<ApplicationUser> userManager, IConfiguration configuration) : ControllerBase
+public class AuthController(
+    UserManager<ApplicationUser> userManager,
+    SignInManager<ApplicationUser> signInManager,
+    RoleManager<IdentityRole> roleManager,
+    AppDbContext dbContext,
+    InviteService inviteService,
+    AuthTokenService tokenService) : ControllerBase
 {
+    public const string AuthRateLimitPolicy = "auth";
+
     private readonly UserManager<ApplicationUser> _userManager = userManager;
-    private readonly IConfiguration _configuration = configuration;
+    private readonly SignInManager<ApplicationUser> _signInManager = signInManager;
+    private readonly RoleManager<IdentityRole> _roleManager = roleManager;
+    private readonly AppDbContext _dbContext = dbContext;
+    private readonly InviteService _inviteService = inviteService;
+    private readonly AuthTokenService _tokenService = tokenService;
 
     [HttpPost("register")]
+    [EnableRateLimiting(AuthRateLimitPolicy)]
     public async Task<IActionResult> Register(RegisterDto dto)
     {
+        var inviteCheck = await _inviteService.CheckAsync(dto.InviteToken);
+        if (inviteCheck == InviteCheckResult.Invalid)
+        {
+            return BadRequest(new { Message = "This invite link is invalid, expired or already used." });
+        }
+
         var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
         var existingUser = await _userManager.FindByEmailAsync(normalizedEmail);
 
@@ -34,41 +56,75 @@ public class AuthController(UserManager<ApplicationUser> userManager, IConfigura
             Email = normalizedEmail
         };
 
+        // Creating the user and using up the invite happen together, or not at all.
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync();
+
         var result = await _userManager.CreateAsync(user, dto.Password);
         if (!result.Succeeded)
         {
             return BadRequest(result.Errors.Select(e => e.Description));
         }
 
-        var token = GenerateJwtToken(user);
-        SetAuthCookie(token);
-
-        return CreatedAtAction(nameof(Me), null, new AuthUserDto
+        var roles = new List<string>();
+        if (inviteCheck == InviteCheckResult.SetupCode)
         {
-            Id = user.Id,
-            Email = user.Email
-        });
+            if (!await _roleManager.RoleExistsAsync(InviteService.AdminRole))
+            {
+                await _roleManager.CreateAsync(new IdentityRole(InviteService.AdminRole));
+            }
+            await _userManager.AddToRoleAsync(user, InviteService.AdminRole);
+            roles.Add(InviteService.AdminRole);
+        }
+        else if (!await _inviteService.TryConsumeAsync(dto.InviteToken, user.Id))
+        {
+            await transaction.RollbackAsync();
+            return BadRequest(new { Message = "This invite link is invalid, expired or already used." });
+        }
+
+        await transaction.CommitAsync();
+
+        _tokenService.SetCookie(Response, _tokenService.CreateToken(user.Id, normalizedEmail, roles));
+
+        return CreatedAtAction(nameof(Me), null, ToDto(user, roles));
+    }
+
+    /// <summary>Lets the register page tell the visitor up front whether their link still works.</summary>
+    [HttpPost("check-invite")]
+    [EnableRateLimiting(AuthRateLimitPolicy)]
+    public async Task<IActionResult> CheckInvite(CheckInviteDto dto)
+    {
+        var result = await _inviteService.CheckAsync(dto.Token);
+        return Ok(new { Valid = result != InviteCheckResult.Invalid });
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting(AuthRateLimitPolicy)]
     public async Task<IActionResult> Login(LoginDto dto)
     {
         var normalizedEmail = dto.Email.Trim().ToLowerInvariant();
         var user = await _userManager.FindByEmailAsync(normalizedEmail);
 
-        if (user is null || !await _userManager.CheckPasswordAsync(user, dto.Password))
+        if (user is null)
         {
             return Unauthorized(new { Message = "Invalid email or password." });
         }
 
-        var token = GenerateJwtToken(user);
-        SetAuthCookie(token);
-
-        return Ok(new AuthUserDto
+        // Counts failed attempts and locks the account for a while after too many.
+        var result = await _signInManager.CheckPasswordSignInAsync(user, dto.Password, lockoutOnFailure: true);
+        if (result.IsLockedOut)
         {
-            Id = user.Id,
-            Email = user.Email ?? string.Empty
-        });
+            return StatusCode(StatusCodes.Status429TooManyRequests,
+                new { Message = "Too many failed sign-in attempts. Try again in a few minutes." });
+        }
+        if (!result.Succeeded)
+        {
+            return Unauthorized(new { Message = "Invalid email or password." });
+        }
+
+        var roles = await _userManager.GetRolesAsync(user);
+        _tokenService.SetCookie(Response, _tokenService.CreateToken(user.Id, user.Email ?? normalizedEmail, roles));
+
+        return Ok(ToDto(user, roles));
     }
 
     [HttpGet("me")]
@@ -87,62 +143,21 @@ public class AuthController(UserManager<ApplicationUser> userManager, IConfigura
             return Unauthorized();
         }
 
-        return Ok(new AuthUserDto
-        {
-            Id = user.Id,
-            Email = user.Email ?? string.Empty
-        });
+        return Ok(ToDto(user, await _userManager.GetRolesAsync(user)));
     }
 
     // No [Authorize]: clearing the cookie should also work when the token has already expired.
     [HttpPost("logout")]
     public IActionResult Logout()
     {
-        Response.Cookies.Delete("auth_token", new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = false, // keep in sync with SetAuthCookie
-            SameSite = SameSiteMode.Lax
-        });
-
+        _tokenService.ClearCookie(Response);
         return NoContent();
     }
 
-    private string GenerateJwtToken(ApplicationUser user)
+    private static AuthUserDto ToDto(ApplicationUser user, IEnumerable<string> roles) => new()
     {
-        var issuer = _configuration["Jwt:Issuer"] ?? string.Empty;
-        var audience = _configuration["Jwt:Audience"] ?? string.Empty;
-        var key = _configuration["Jwt:Key"] ?? string.Empty;
-
-        var claims = new[]
-        {
-            new Claim(JwtRegisteredClaimNames.Sub, user.Id),
-            new Claim(JwtRegisteredClaimNames.Email, user.Email ?? string.Empty),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
-        };
-
-        var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key));
-        var token = new JwtSecurityToken(
-            issuer,
-            audience,
-            claims,
-            expires: DateTime.UtcNow.AddHours(2),
-            signingCredentials: new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256)
-        );
-
-        return new JwtSecurityTokenHandler().WriteToken(token);
-    }
-
-    private void SetAuthCookie(string token)
-    {
-        var cookieOptions = new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = false, // true in production (HTTPS)
-            SameSite = SameSiteMode.Lax,
-            Expires = DateTime.UtcNow.AddHours(2)
-        };
-
-        Response.Cookies.Append("auth_token", token, cookieOptions);
-    }
+        Id = user.Id,
+        Email = user.Email ?? string.Empty,
+        IsAdmin = roles.Contains(InviteService.AdminRole)
+    };
 }

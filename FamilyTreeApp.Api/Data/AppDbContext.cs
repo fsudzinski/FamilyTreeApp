@@ -12,6 +12,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
 
     public DbSet<ParentChild> ParentChildRelationships => Set<ParentChild>();
 
+    public DbSet<Invite> Invites => Set<Invite>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -20,6 +22,22 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         {
             entity.HasIndex(u => u.Email).IsUnique();
             entity.Property(u => u.Email).HasMaxLength(255);
+        });
+
+        modelBuilder.Entity<Invite>(entity =>
+        {
+            entity.Property(i => i.TokenHash).HasMaxLength(64);
+            entity.HasIndex(i => i.TokenHash).IsUnique();
+
+            entity.HasOne(i => i.CreatedByUser)
+                .WithMany()
+                .HasForeignKey(i => i.CreatedByUserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(i => i.UsedByUser)
+                .WithMany()
+                .HasForeignKey(i => i.UsedByUserId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<ParentChild>()

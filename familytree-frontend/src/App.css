@@ -1763,3 +1763,148 @@
   font-size: 0.7rem;
   text-align: left;
 }
+
+/* Small helper text under a form field. */
+.field-hint {
+  color: #6b7a6f;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+/* Invite dialog, opened from the account menu. */
+.invite-dialog {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  padding: 0;
+  border: 1px solid #d3d8ca;
+  border-radius: 8px;
+  color: #293a31;
+  background: #fbfaf5;
+  box-shadow: 0 20px 48px rgb(27 45 35 / 28%);
+}
+
+.invite-dialog::backdrop {
+  background: rgb(27 45 35 / 45%);
+}
+
+.invite-dialog-body {
+  display: grid;
+  gap: 14px;
+  padding: 22px 24px 24px;
+}
+
+.invite-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.invite-dialog-header h2,
+.invite-dialog-body h3 {
+  margin: 0;
+  color: #1f2d25;
+}
+
+.invite-dialog-body h3 {
+  margin-top: 6px;
+  font-size: 1rem;
+}
+
+.invite-dialog-intro,
+.invite-empty {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.invite-dialog-close {
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  color: #293a31;
+  background: transparent;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.invite-dialog-close:hover {
+  background: #eaf0e5;
+}
+
+.invite-new-link {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #cbd8c4;
+  border-radius: 6px;
+  background: #eef4ea;
+}
+
+.invite-new-link label {
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.invite-link-row {
+  display: flex;
+  gap: 8px;
+}
+
+.invite-link-row input {
+  min-width: 0;
+  flex: 1;
+  padding: 8px 10px;
+  border: 1px solid #cbd2c4;
+  border-radius: 5px;
+  color: #293a31;
+  background: #fffefb;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+}
+
+.invite-list {
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.invite-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  border: 1px solid #e1e3d8;
+  border-left-width: 3px;
+  border-radius: 5px;
+  font-size: 0.84rem;
+}
+
+.invite-item > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.invite-item span {
+  overflow-wrap: anywhere;
+}
+
+.invite-pending {
+  border-left-color: #315844;
+}
+
+.invite-used {
+  border-left-color: #8aa392;
+}
+
+.invite-expired {
+  border-left-color: #b9a38f;
+  opacity: 0.8;
+}

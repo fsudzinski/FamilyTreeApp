@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { login } from "../api/auth";
 import { useAuth } from "../auth/AuthContext";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import LanguageSwitcher from "../components/LanguageSwitcher";
 import { getErrorMessage } from "../utils/apiError";
@@ -100,9 +100,7 @@ export default function Login() {
           </button>
         </form>
 
-        <p className="auth-switch">
-          {t("auth.newHere")} <Link to="/register">{t("auth.createAccountLink")}</Link>
-        </p>
+        <p className="auth-switch">{t("auth.inviteOnlyNote")}</p>
       </section>
     </main>
   );

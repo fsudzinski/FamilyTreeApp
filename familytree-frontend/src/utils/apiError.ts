@@ -13,6 +13,8 @@ function textsOf(messages: unknown[]): string[] {
 const EXACT_MESSAGES: Record<string, string> = {
   "Email is already registered.": "apiErrors.emailTaken",
   "Invalid email or password.": "apiErrors.invalidLogin",
+  "This invite link is invalid, expired or already used.": "apiErrors.inviteInvalid",
+  "Too many failed sign-in attempts. Try again in a few minutes.": "apiErrors.lockedOut",
   "Family tree not found.": "apiErrors.treeNotFound",
   "Can't be related to self.": "apiErrors.selfRelation",
   "Parent not found.": "apiErrors.parentNotFound",
@@ -104,6 +106,7 @@ const STATUS_MESSAGES: Record<number, string> = {
   401: "apiErrors.unauthorized",
   403: "apiErrors.forbidden",
   404: "apiErrors.notFound",
+  429: "apiErrors.tooManyRequests",
 };
 
 export function getErrorMessage(error: unknown, fallback = i18n.t("common.somethingWentWrong")): string {

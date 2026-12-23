@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, NavLink } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
+import InviteDialog from "./InviteDialog";
 import LanguageSwitcher from "./LanguageSwitcher";
 
 /** Green bar shared by the signed-in pages: brand, page links, language and the user menu. */
@@ -31,6 +32,7 @@ function UserMenu() {
   const { user, logout } = useAuth();
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -86,6 +88,19 @@ function UserMenu() {
             <span>{t("common.signedInAs")}</span>
             <strong>{email}</strong>
           </div>
+          {user?.isAdmin && (
+            <button
+              className="user-menu-item"
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                setInviteOpen(true);
+              }}
+            >
+              {t("invites.menuItem")}
+            </button>
+          )}
           <button
             className="user-menu-item"
             type="button"
@@ -97,6 +112,7 @@ function UserMenu() {
           </button>
         </div>
       )}
+      {inviteOpen && <InviteDialog onClose={() => setInviteOpen(false)} />}
     </div>
   );
 }
