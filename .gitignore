@@ -483,3 +483,6 @@ $RECYCLE.BIN/
 
 # Visual Studio project cache
 *.lscache
+
+# Local database backups (deploy/backup.sh)
+backups/

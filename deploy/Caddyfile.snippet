@@ -1,0 +1,15 @@
+# Site block for this app. Copy to /etc/caddy/sites/familytree.caddy, which the main
+# /etc/caddy/Caddyfile imports (see docs/DEPLOYMENT.md, step 5), then:
+#   sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+#
+# Replace the domain with your DuckDNS name for this app, and the port with APP_PORT from .env.
+# Caddy gets the HTTPS certificate itself and sends X-Forwarded-For / -Proto, which the app trusts.
+# The app adds its own security headers (HSTS, CSP and others).
+
+familytree-yourname.duckdns.org {
+	encode gzip
+	request_body {
+		max_size 5MB
+	}
+	reverse_proxy 127.0.0.1:8081
+}

@@ -251,7 +251,7 @@ This section applies to every phase. It's a planning checklist, not legal advice
 - [ ] Sharing a tree that contains living people shows what the new viewer or editor will see.
 
 **Before production launch (infrastructure)**
-- [ ] Replace development secrets: JWT key, database password. Send the auth cookie with `Secure` over HTTPS.
+- [x] Replace development secrets: JWT key, database password. Send the auth cookie with `Secure` over HTTPS. (Done for the first deployment: see docs/DEPLOYMENT.md.)
 - [ ] Hosting in EU data centres. Data processing agreements with hosting, email and storage providers. Document any transfers outside the EU.
 - [ ] Breach response procedure: notify UODO within 72 hours (art. 33).
 - [ ] Retention periods for deleted accounts, logs, abandoned search trees and the change history.

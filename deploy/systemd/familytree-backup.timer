@@ -1,0 +1,14 @@
+# Copy to /etc/systemd/system/ and enable with:
+#   sudo systemctl enable --now familytree-backup.timer
+[Unit]
+Description=Daily Family Tree App backup schedule
+
+[Timer]
+# After the Facts App backup (03:15 plus up to 10 minutes), so they don't run at once.
+OnCalendar=*-*-* 03:45:00
+Persistent=true
+RandomizedDelaySec=10m
+Unit=familytree-backup.service
+
+[Install]
+WantedBy=timers.target
