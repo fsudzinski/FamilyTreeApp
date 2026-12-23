@@ -15,7 +15,7 @@ import { getFamilyTrees, type FamilyTree } from "../api/familyTrees";
 import { getPeopleInTree, getPersonChildren, type Person } from "../api/persons";
 import { getMatchCandidates, saveMergedTree, type MatchCandidate } from "../api/treeComparison";
 import { useTranslation } from "react-i18next";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth } from "../auth/useAuth";
 import AppTopBar from "../components/AppTopBar";
 import i18n from "../i18n";
 import { getErrorMessage as errorMessage } from "../utils/apiError";

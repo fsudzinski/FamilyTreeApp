@@ -1,60 +1,37 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import axios from "axios";
 import { api } from "../api/api";
-
-type AuthUser = {
-  id: string;
-  email: string;
-  /** Admins can create invite links for new accounts. */
-  isAdmin: boolean;
-};
+import { AuthContext, type AuthStatus, type AuthUser } from "./useAuth";
 
 /** Requests whose 401 means "wrong details", not "your session has ended". */
 const SESSION_CHECK_EXEMPT = ["/auth/login", "/auth/register", "/auth/check-invite"];
 
-type AuthStatus =
-  | "loading"
-  | "authenticated"
-  | "unauthenticated"
-  | "error";
+type Session = { user: AuthUser | null; status: AuthStatus };
 
-type AuthContextValue = {
-  user: AuthUser | null;
-  status: AuthStatus;
-  refreshUser: () => Promise<void>;
-  logout: () => Promise<void>;
-};
-
-const AuthContext = createContext<AuthContextValue | null>(null);
+/** Asks the API who is signed in. Only reads: the caller decides when to update state. */
+async function fetchSession(): Promise<Session> {
+  try {
+    const response = await api.get<AuthUser>("/auth/me");
+    return { user: response.data, status: "authenticated" };
+  } catch (error) {
+    const signedOut = axios.isAxiosError(error) && error.response?.status === 401;
+    return { user: null, status: signedOut ? "unauthenticated" : "error" };
+  }
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [status, setStatus] = useState<AuthStatus>("loading");
 
+  const applySession = useCallback((session: Session) => {
+    setUser(session.user);
+    setStatus(session.status);
+  }, []);
+
   const refreshUser = useCallback(async () => {
     setStatus("loading");
-
-    try {
-      const response = await api.get<AuthUser>("/auth/me");
-      setUser(response.data);
-      setStatus("authenticated");
-    } catch (error) {
-      setUser(null);
-
-      if (axios.isAxiosError(error) && error.response?.status === 401) {
-        setStatus("unauthenticated");
-      } else {
-        setStatus("error");
-      }
-    }
-  }, []);
+    applySession(await fetchSession());
+  }, [applySession]);
 
   const logout = useCallback(async () => {
     // Clear the local session even if the request fails, so the user is never stuck signed in here.
@@ -66,9 +43,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Check the session once at startup. Status starts as "loading", so nothing needs to be
+  // set before the answer arrives.
   useEffect(() => {
-    void refreshUser();
-  }, [refreshUser]);
+    let active = true;
+    void fetchSession().then((session) => {
+      if (active) applySession(session);
+    });
+    return () => { active = false; };
+  }, [applySession]);
 
   // When the session ends (expired or signed out in another tab), any API call answers 401.
   // Mark the user as signed out, so the protected pages send them to the login page.
@@ -92,14 +75,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-
-  if (context === null) {
-    throw new Error("useAuth must be used inside an AuthProvider");
-  }
-
-  return context;
 }

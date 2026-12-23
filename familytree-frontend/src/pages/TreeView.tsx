@@ -39,7 +39,7 @@ import {
 } from "../api/persons";
 import { createRelationship, deleteRelationship } from "../api/relationships";
 import { useTranslation } from "react-i18next";
-import { useAuth } from "../auth/AuthContext";
+import { useAuth } from "../auth/useAuth";
 import AppTopBar from "../components/AppTopBar";
 import i18n from "../i18n";
 import { getErrorMessage as errorMessage } from "../utils/apiError";
