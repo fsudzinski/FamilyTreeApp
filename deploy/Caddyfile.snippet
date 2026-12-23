@@ -11,5 +11,12 @@ familytree-yourname.duckdns.org {
 	request_body {
 		max_size 5MB
 	}
-	reverse_proxy 127.0.0.1:8081
+	# GitHub webhook for automatic deployments (deploy/webhook/listener.py, WEBHOOK_PORT).
+	handle /github-webhook {
+		reverse_proxy 127.0.0.1:9002
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8081
+	}
 }

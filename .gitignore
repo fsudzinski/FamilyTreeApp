@@ -486,3 +486,7 @@ $RECYCLE.BIN/
 
 # Local database backups (deploy/backup.sh)
 backups/
+
+# Automatic deployment: trigger file written by the webhook listener, and the deploy lock
+.deploy-requested
+.deploy.lock

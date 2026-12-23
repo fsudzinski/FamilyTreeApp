@@ -1,0 +1,11 @@
+# Starts familytree-deploy.service when the webhook listener writes the trigger file.
+#   sudo systemctl enable --now familytree-deploy.path
+[Unit]
+Description=Watch for Family Tree App deployment requests
+
+[Path]
+PathChanged=/opt/familytree-app/.deploy-requested
+Unit=familytree-deploy.service
+
+[Install]
+WantedBy=multi-user.target

@@ -238,4 +238,4 @@ You can browse and try the full API in Swagger UI.
 
 ## Deployment
 
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for running the app on a VM behind Caddy: one Docker image (`Dockerfile` in the repository root) in which the API also serves the built frontend, `docker-compose.prod.yml`, and nightly backups to Oracle Object Storage with `deploy/backup.sh`.
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for running the app on a VM behind Caddy: one Docker image (`Dockerfile` in the repository root) in which the API also serves the built frontend, `docker-compose.prod.yml`, nightly backups to Oracle Object Storage with `deploy/backup.sh`, and automatic deployment of every push to `master` through a GitHub webhook (`deploy/webhook/listener.py` and `deploy/deploy.sh`, with a health check and rollback).

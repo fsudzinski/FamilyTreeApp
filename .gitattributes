@@ -13,6 +13,8 @@ Dockerfile      text eol=lf
 *.snippet       text eol=lf
 *.service       text eol=lf
 *.timer         text eol=lf
+*.path          text eol=lf
+*.py            text eol=lf
 
 # Windows-only tooling keeps CRLF.
 *.ps1           text eol=crlf

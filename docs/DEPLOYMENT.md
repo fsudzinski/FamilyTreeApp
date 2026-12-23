@@ -6,8 +6,10 @@ This guide runs the app on the Oracle Cloud VM (Oracle Linux, ARM) that already 
 Internet ──HTTPS──► Caddy (system service, ports 80/443)
                       ├── yourname.duckdns.org            ──► 127.0.0.1:8000  (Facts App)
                       └── familytree-yourname.duckdns.org ──► 127.0.0.1:8081  (this app, Docker)
-                                                                    └── PostgreSQL (Docker, no open port)
+                            │                                       └── PostgreSQL (Docker, no open port)
+                            └── /github-webhook ──► 127.0.0.1:9002  (deploy listener)
 Daily 03:45: familytree-backup.timer ──► pg_dump ──► Object Storage (instance principal)
+Push to master ──► GitHub webhook ──► listener ──► familytree-deploy.service ──► deploy/deploy.sh
 ```
 
 - **One app container.** The ASP.NET API also serves the built React frontend, so the browser only talks to one address and no CORS is needed.
@@ -197,17 +199,100 @@ The script:
 
 Try it once while there's little data in the app, so you know it works before you need it.
 
+## 8. Automatic deployment from GitHub
+
+A push to `master` deploys the app by itself, following the same pattern as the Facts App:
+
+1. GitHub sends a webhook to `https://familytree-yourname.duckdns.org/github-webhook`.
+2. Caddy forwards it to the listener on `127.0.0.1:9002` (`deploy/webhook/listener.py`, `familytree-webhook.service`). The listener checks GitHub's signature and accepts only pushes to `master` of this repository.
+3. The listener only writes the file `/opt/familytree-app/.deploy-requested`. It never runs commands itself, so even a forged request could at most deploy what's already on GitHub.
+4. `familytree-deploy.path` notices the change and starts `familytree-deploy.service`, which runs `deploy/deploy.sh` as `opc`.
+
+`deploy/deploy.sh`:
+1. backs up the database (`deploy/backup.sh`)
+2. fast-forwards the code to `origin/master`
+3. rebuilds and restarts with Docker Compose
+4. waits for `/api/health` to answer
+
+If the new version doesn't become healthy within 2 minutes, it rebuilds and starts the previous commit again. It refuses to run when the code on the server has local changes, runs one deployment at a time, and deploys again if another push arrived meanwhile.
+
+### Set it up
+
+1. Add the webhook settings to `.env`. Generate the secret, and keep it for step 5:
+   ```bash
+   cd /opt/familytree-app
+   echo "WEBHOOK_SECRET=$(openssl rand -hex 32)"
+   nano .env
+   ```
+   Add these lines at the end, with the generated secret:
+   ```
+   WEBHOOK_SECRET=<the generated secret>
+   WEBHOOK_PORT=9002
+   DEPLOY_BRANCH=master
+   DEPLOY_REPO=fsudzinski/FamilyTreeApp
+   ```
+2. Install and start the listener and the deploy trigger:
+   ```bash
+   sudo cp deploy/systemd/familytree-webhook.service deploy/systemd/familytree-deploy.path \
+           deploy/systemd/familytree-deploy.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now familytree-webhook.service familytree-deploy.path
+   systemctl status familytree-webhook.service --no-pager   # "Listening on 127.0.0.1:9002/github-webhook"
+   ```
+3. Route the webhook in Caddy. Open `sudo nano /etc/caddy/sites/familytree.caddy` and make it look like this, with your domain:
+   ```
+   familytree-yourname.duckdns.org {
+       encode gzip
+       request_body {
+           max_size 5MB
+       }
+       handle /github-webhook {
+           reverse_proxy 127.0.0.1:9002
+       }
+       handle {
+           reverse_proxy 127.0.0.1:8081
+       }
+   }
+   ```
+   Then:
+   ```bash
+   sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+   sudo systemctl reload caddy
+   ```
+4. Test a deployment by hand. With nothing new on `master`, it only reports that:
+   ```bash
+   sudo systemctl start familytree-deploy.service
+   journalctl -u familytree-deploy.service -n 20 --no-pager
+   ```
+5. In GitHub, open the repository's **Settings → Webhooks → Add webhook**:
+   - **Payload URL:** `https://familytree-yourname.duckdns.org/github-webhook`
+   - **Content type:** `application/json`
+   - **Secret:** the `WEBHOOK_SECRET` from step 1
+   - **Which events:** *Just the push event*
+
+   After saving, GitHub sends a *ping*. Under **Recent Deliveries** it should show response `200` with `pong`.
+
+### Following deployments
+
+```bash
+journalctl -u familytree-deploy.service -f          # deployments as they happen
+journalctl -u familytree-webhook.service -n 20      # received webhooks
+```
+
+In GitHub, **Recent Deliveries** shows each webhook and the listener's answer. `202 Deployment requested` means a deployment was started.
+
+If a change updates `deploy/webhook/listener.py` or the files in `deploy/systemd/`, the running listener and units keep the old version until you copy and restart them as in step 2 (`sudo systemctl restart familytree-webhook.service`).
+
 ## Updating to a new version
+
+With automatic deployment (step 8), pushing or merging to `master` is all that's needed. To deploy by hand instead, for example before step 8 is set up:
 
 ```bash
 cd /opt/familytree-app
-deploy/backup.sh                                         # a fresh backup first
-git pull
-docker compose -f docker-compose.prod.yml up -d --build
-docker image prune -f                                    # remove the old image
+deploy/deploy.sh          # backup, update, rebuild, health check, rollback on failure
 ```
 
-Migrations run automatically on start. If `deploy/systemd/` or `deploy/Caddyfile.snippet` changed, copy them again as in steps 5 and 7.
+Migrations run automatically on start. If `deploy/systemd/` or `deploy/Caddyfile.snippet` changed, copy them again as in steps 5, 7 and 8.
 
 ## What's protected, and what isn't yet
 
@@ -235,5 +320,8 @@ Not yet:
 | Backup: `permission denied ... docker.sock` | `opc` isn't in the `docker` group yet (step 1) |
 | Backup timer: `Permission denied` running `backup.sh` | The project must be under `/opt`, not in a home folder (SELinux); also check `ls -l deploy/backup.sh` shows it as executable |
 | Backup: `NotAuthorizedOrNotFound` from `oci` | `BACKUP_BUCKET`, `BACKUP_NAMESPACE` or `OCI_REGION` differs from the Facts App script |
+| Webhook delivery shows `401 Invalid signature` | The secret in GitHub differs from `WEBHOOK_SECRET` in `.env`. After changing `.env`: `sudo systemctl restart familytree-webhook.service` |
+| Webhook delivery shows `502` | The listener isn't running: `systemctl status familytree-webhook.service` |
+| Push accepted (`202`) but nothing deployed | `journalctl -u familytree-deploy.service -n 50`: the deploy may have found local changes in `/opt/familytree-app`, or a failed backup stopped it |
 | "Too many attempts" | Wait a minute (rate limit) or 15 minutes (account lockout) |
 | Certificate not issued | The DuckDNS name must point at the VM's IP: `dig +short familytree-yourname.duckdns.org`; then `journalctl -u caddy` |

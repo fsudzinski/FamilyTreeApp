@@ -1,0 +1,21 @@
+# Deploys the latest master: backup, update the code, rebuild, health check, rollback
+# on failure. Started by familytree-deploy.path; can also be started by hand:
+#   sudo systemctl start familytree-deploy.service
+[Unit]
+Description=Deploy Family Tree App
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=opc
+Group=opc
+WorkingDirectory=/opt/familytree-app
+ExecStart=/opt/familytree-app/deploy/deploy.sh
+# Building the image takes a few minutes on the VM.
+TimeoutStartSec=30min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full

@@ -1,0 +1,24 @@
+# GitHub webhook listener for automatic deployments. Copy to /etc/systemd/system/
+# (see docs/DEPLOYMENT.md) and enable with:
+#   sudo systemctl enable --now familytree-webhook.service
+[Unit]
+Description=GitHub webhook listener for Family Tree App
+After=network.target
+
+[Service]
+User=opc
+Group=opc
+WorkingDirectory=/opt/familytree-app
+# WEBHOOK_SECRET and the other settings come from the project's .env.
+EnvironmentFile=/opt/familytree-app/.env
+ExecStart=/usr/bin/python3 /opt/familytree-app/deploy/webhook/listener.py
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
