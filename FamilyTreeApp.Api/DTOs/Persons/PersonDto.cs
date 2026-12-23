@@ -8,5 +8,7 @@ public class PersonDto
     public int? BirthYear { get; set; }
     public int? DeathYear { get; set; }
     public string? BirthSurname { get; set; }
+    public double? PositionX { get; set; }
+    public double? PositionY { get; set; }
     public Guid FamilyTreeId { get; set; }
 }

@@ -92,6 +92,7 @@ export const en = {
     noLongerInTree: "That person is no longer in this tree.",
   },
   tree: {
+    layoutSaveFailed: "Could not save the arrangement of people. It will be saved again after your next change.",
     yourTrees: "Your trees",
     loadingTrees: "Loading trees...",
     noTrees: "Create a family tree to begin.",

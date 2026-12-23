@@ -10,6 +10,10 @@ public class Person
     /// <summary>Surname at birth, when it differs from the current one (e.g. changed at marriage).</summary>
     public string? BirthSurname { get; set; }
 
+    /// <summary>Where the person sits on the tree canvas. Null until the layout is first saved.</summary>
+    public double? PositionX { get; set; }
+    public double? PositionY { get; set; }
+
     /// <summary>Trims an optional name; blank becomes null so "not set" has one representation.</summary>
     public static string? NormalizeOptionalName(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();

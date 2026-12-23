@@ -101,6 +101,8 @@ public class FamilyTreesController(AppDbContext dbContext, IUserContext userCont
             BirthYear = p.BirthYear,
             DeathYear = p.DeathYear,
             BirthSurname = Person.NormalizeOptionalName(p.BirthSurname),
+            PositionX = p.PositionX,
+            PositionY = p.PositionY,
             FamilyTreeId = familyTree.Id
         }));
         _dbContext.ParentChildRelationships.AddRange(pairs.Select(p => new ParentChild
@@ -238,6 +240,8 @@ public class FamilyTreesController(AppDbContext dbContext, IUserContext userCont
                 BirthYear = p.BirthYear,
                 DeathYear = p.DeathYear,
                 BirthSurname = p.BirthSurname,
+                PositionX = p.PositionX,
+                PositionY = p.PositionY,
                 FamilyTreeId = p.FamilyTreeId
             })
             .ToListAsync();
@@ -251,7 +255,39 @@ public class FamilyTreesController(AppDbContext dbContext, IUserContext userCont
         return Ok(familyTreePersons);
     }
 
-    [HttpGet("{treeAId:guid}/compare/{treeBId:guid}")]
+    /// <summary>Saves where people sit on the canvas. People not in this tree are ignored.</summary>
+    [HttpPut("{id:guid}/layout")]
+    [Authorize]
+    public async Task<IActionResult> UpdateLayout(Guid id, UpdateLayoutDto dto)
+    {
+        var userId = _userContext.UserId;
+
+        var isOwner = await _dbContext.FamilyTrees
+            .AnyAsync(ft => ft.Id == id && ft.OwnerId == userId);
+
+        if (!isOwner)
+            return NotFound();
+
+        var positions = dto.Positions
+            .GroupBy(p => p.PersonId)
+            .ToDictionary(g => g.Key, g => g.Last());
+
+        var people = await _dbContext.Persons
+            .Where(p => p.FamilyTreeId == id && positions.Keys.Contains(p.Id))
+            .ToListAsync();
+
+        foreach (var person in people)
+        {
+            person.PositionX = positions[person.Id].X;
+            person.PositionY = positions[person.Id].Y;
+        }
+
+        await _dbContext.SaveChangesAsync();
+
+        return NoContent();
+    }
+
+        [HttpGet("{treeAId:guid}/compare/{treeBId:guid}")]
     [Authorize]
     public async Task<ActionResult<List<MatchCandidates>>> Compare(
         Guid treeAId,

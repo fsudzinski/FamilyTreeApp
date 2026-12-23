@@ -20,6 +20,13 @@ public class CreatePersonDto
     [StringLength(100)]
     public string? BirthSurname { get; set; }
 
+    /// <summary>Optional spot on the tree canvas.</summary>
+    [Range(-1_000_000, 1_000_000)]
+    public double? PositionX { get; set; }
+
+    [Range(-1_000_000, 1_000_000)]
+    public double? PositionY { get; set; }
+
     [Required]
     public Guid FamilyTreeId { get; set; }
 }

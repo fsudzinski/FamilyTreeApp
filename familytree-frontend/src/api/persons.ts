@@ -9,7 +9,12 @@ export type Person = {
   /** Surname at birth, when it differs from the current one. */
   birthSurname?: string | null;
   familyTreeId?: string;
+  /** Saved spot on the canvas; null until the layout is first saved. */
+  positionX?: number | null;
+  positionY?: number | null;
 };
+
+export type PersonPosition = { personId: string; x: number; y: number };
 
 type FamilyTreePersonsResponse = {
   persons: Person[];
@@ -34,6 +39,8 @@ export async function createPerson(person: {
   birthYear?: number | null;
   deathYear?: number | null;
   birthSurname?: string | null;
+  positionX?: number | null;
+  positionY?: number | null;
 }) {
   const response = await api.post<Person>("/persons", person);
   return response.data;
@@ -54,4 +61,8 @@ export async function updatePerson(
 
 export async function deletePerson(personId: string) {
   await api.delete(`/persons/${personId}`);
+}
+/** Saves canvas positions for people in a tree. */
+export async function saveLayout(treeId: string, positions: PersonPosition[]) {
+  await api.put(`/familytrees/${treeId}/layout`, { positions });
 }

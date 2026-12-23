@@ -97,6 +97,7 @@ export const pl: Translations = {
     noLongerInTree: "Tej osoby nie ma już w drzewie.",
   },
   tree: {
+    layoutSaveFailed: "Nie udało się zapisać układu osób. Zostanie zapisany ponownie po następnej zmianie.",
     yourTrees: "Twoje drzewa",
     loadingTrees: "Wczytywanie drzew...",
     noTrees: "Utwórz drzewo genealogiczne, aby zacząć.",

@@ -585,26 +585,19 @@ export default function TreeComparison() {
     try {
       const result = await saveMergedTree({
         name,
-        people: previewNodes.map(({ id, data: { person } }) => ({
+        // Positions keep the arrangement from the preview for the new tree.
+        people: previewNodes.map(({ id, position, data: { person } }) => ({
           key: id,
           firstName: person.firstName,
           lastName: person.lastName,
           birthYear: person.birthYear,
           deathYear: person.deathYear,
           birthSurname: person.birthSurname || null,
+          positionX: position.x,
+          positionY: position.y,
         })),
         relationships,
       });
-      // Keep the arrangement from the preview for the new tree.
-      const layout = Object.fromEntries(previewNodes.flatMap((node) => {
-        const id = result.personIds[node.id];
-        return id ? [[id, node.position]] : [];
-      }));
-      try {
-        localStorage.setItem(`family-tree-layout:${result.tree.id}`, JSON.stringify(layout));
-      } catch {
-        // Without storage the new tree is arranged automatically.
-      }
       navigate("/trees", { state: { treeId: result.tree.id } });
     } catch (requestError) {
       setError(errorMessage(requestError));

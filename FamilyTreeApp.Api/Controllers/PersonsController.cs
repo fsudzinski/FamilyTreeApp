@@ -35,6 +35,8 @@ public class PersonsController(AppDbContext dbContext, IUserContext userContext)
             BirthYear = dto.BirthYear,
             DeathYear = dto.DeathYear,
             BirthSurname = Person.NormalizeOptionalName(dto.BirthSurname),
+            PositionX = dto.PositionX,
+            PositionY = dto.PositionY,
             FamilyTreeId = dto.FamilyTreeId
         };
 
@@ -49,6 +51,8 @@ public class PersonsController(AppDbContext dbContext, IUserContext userContext)
             BirthYear = person.BirthYear,
             DeathYear = person.DeathYear,
             BirthSurname = person.BirthSurname,
+            PositionX = person.PositionX,
+            PositionY = person.PositionY,
             FamilyTreeId = person.FamilyTreeId
         };
 
@@ -96,6 +100,8 @@ public class PersonsController(AppDbContext dbContext, IUserContext userContext)
             BirthYear = p.BirthYear,
             DeathYear = p.DeathYear,
             BirthSurname = p.BirthSurname,
+            PositionX = p.PositionX,
+            PositionY = p.PositionY,
             FamilyTreeId = p.FamilyTreeId
         })
         .FirstOrDefaultAsync();

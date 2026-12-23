@@ -34,6 +34,8 @@ import {
   getPersonChildren,
   type Person,
   updatePerson,
+  saveLayout,
+  type PersonPosition,
 } from "../api/persons";
 import { createRelationship, deleteRelationship } from "../api/relationships";
 import { useTranslation } from "react-i18next";
@@ -570,9 +572,15 @@ function fullName(person: Person) {
   return `${person.firstName} ${person.lastName}`.trim();
 }
 
-function savedPositions(treeId: string): Record<string, SavedPosition> {
+const legacyLayoutKey = (treeId: string) => `family-tree-layout:${treeId}`;
+
+/**
+ * Layout saved in this browser by earlier versions of the app, before positions were stored on
+ * the server. Used once for trees that have no saved positions yet, then uploaded and removed.
+ */
+function legacyPositions(treeId: string): Record<string, SavedPosition> {
   try {
-    const stored = localStorage.getItem(`family-tree-layout:${treeId}`);
+    const stored = localStorage.getItem(legacyLayoutKey(treeId));
     return stored ? (JSON.parse(stored) as Record<string, SavedPosition>) : {};
   } catch {
     return {};
@@ -625,6 +633,10 @@ export default function TreeView() {
   const treeLoading = Boolean(selectedTreeId && loadedTreeId !== selectedTreeId);
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
+  // Canvas positions as last saved on the server, by person id (ids are unique across trees).
+  const savedLayoutRef = useRef(new Map<string, SavedPosition>());
+  // Moves that haven't been sent yet; sent shortly after the last change.
+  const pendingLayoutRef = useRef<{ treeId: string; positions: PersonPosition[] } | null>(null);
   useEffect(() => {
     nodesRef.current = nodes;
     edgesRef.current = edges;
@@ -683,7 +695,6 @@ export default function TreeView() {
     connections: RelationshipPair[] = [],
   ) => {
     try {
-      const layout = savedPositions(treeId);
       for (const { person, position } of snapshots) {
         const restored = await createPerson({
           firstName: person.firstName,
@@ -692,14 +703,11 @@ export default function TreeView() {
           deathYear: person.deathYear,
           birthSurname: person.birthSurname ?? null,
           familyTreeId: treeId,
+          positionX: position.x,
+          positionY: position.y,
         });
         idAliasesRef.current.set(person.id, restored.id);
-        layout[restored.id] = position;
-      }
-      try {
-        localStorage.setItem(`family-tree-layout:${treeId}`, JSON.stringify(layout));
-      } catch {
-        // Without storage the person is placed by the auto-layout instead.
+        savedLayoutRef.current.set(restored.id, position);
       }
       const pairs = resolvePairs([...snapshots.flatMap((snapshot) => snapshot.relationships), ...connections]);
       for (const pair of pairs) {
@@ -989,10 +997,17 @@ export default function TreeView() {
           };
         });
 
+        const serverPositions: Record<string, SavedPosition> = {};
+        for (const person of people) {
+          if (person.positionX == null || person.positionY == null) continue;
+          const position = { x: person.positionX, y: person.positionY };
+          serverPositions[person.id] = position;
+          savedLayoutRef.current.set(person.id, position);
+        }
         const treeNodes = arrangePeople(
           people,
           treeEdges,
-          savedPositions(treeId),
+          Object.keys(serverPositions).length > 0 ? serverPositions : legacyPositions(treeId),
           handleRename,
           handleDelete,
           handleAddRelated,
@@ -1011,11 +1026,40 @@ export default function TreeView() {
     return () => { active = false; };
   }, [status, selectedTreeId, reloadCount, setEdges, setNodes, handleRename, handleDelete, handleAddRelated, handleRemoveConnection, connectionStyle]);
 
+  const flushLayout = useCallback(async () => {
+    const pending = pendingLayoutRef.current;
+    pendingLayoutRef.current = null;
+    if (!pending || pending.positions.length === 0) return;
+    try {
+      await saveLayout(pending.treeId, pending.positions);
+      for (const { personId, x, y } of pending.positions) {
+        savedLayoutRef.current.set(personId, { x, y });
+      }
+      localStorage.removeItem(legacyLayoutKey(pending.treeId));
+    } catch {
+      // Nothing is marked as saved, so the next change sends these positions again.
+      setError(i18n.t("tree.layoutSaveFailed"));
+    }
+  }, []);
+
+  // Save people's positions on the server once the canvas has been still for a moment,
+  // so dragging doesn't send a request for every frame.
   useEffect(() => {
     if (!selectedTreeId || readyTreeId !== selectedTreeId) return;
-    const positions = Object.fromEntries(nodes.map((node) => [node.id, node.position]));
-    localStorage.setItem(`family-tree-layout:${selectedTreeId}`, JSON.stringify(positions));
-  }, [nodes, selectedTreeId, readyTreeId]);
+    const changed = nodes
+      .filter((node) => {
+        const saved = savedLayoutRef.current.get(node.id);
+        return !saved || Math.abs(saved.x - node.position.x) > 0.5 || Math.abs(saved.y - node.position.y) > 0.5;
+      })
+      .map((node) => ({ personId: node.id, x: node.position.x, y: node.position.y }));
+    if (changed.length === 0) return;
+    pendingLayoutRef.current = { treeId: selectedTreeId, positions: changed };
+    const timer = window.setTimeout(() => void flushLayout(), 800);
+    return () => window.clearTimeout(timer);
+  }, [nodes, selectedTreeId, readyTreeId, flushLayout]);
+
+  // Don't lose the last moves when switching trees or leaving the page.
+  useEffect(() => () => { void flushLayout(); }, [selectedTreeId, flushLayout]);
 
   async function handleCreateTree(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1086,7 +1130,7 @@ export default function TreeView() {
     setError(null);
     try {
       await deleteFamilyTree(tree.id);
-      localStorage.removeItem(`family-tree-layout:${tree.id}`);
+      localStorage.removeItem(legacyLayoutKey(tree.id));
       const remainingTrees = trees.filter((item) => item.id !== tree.id);
       setTrees(remainingTrees);
       setEditingTreeId(null);
@@ -1159,7 +1203,6 @@ export default function TreeView() {
   function handleResetLayout() {
     if (!selectedTreeId || nodes.length === 0) return;
     const before = new Map(nodes.map((node) => [node.id, node.position]));
-    localStorage.removeItem(`family-tree-layout:${selectedTreeId}`);
     const resetNodes = arrangePeople(
       nodes.map((node) => node.data.person),
       edges,
